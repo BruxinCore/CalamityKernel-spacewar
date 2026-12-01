@@ -128,6 +128,17 @@ static bool sugov_should_update_freq(struct sugov_policy *sg_policy, u64 time)
 	return delta_ns >= sg_policy->freq_update_delay_ns;
 }
 
+static u64 sugov_down_delay_ns(struct sugov_policy *sg_policy)
+{
+	unsigned int cpu = sg_policy->policy->cpu;
+
+	if (cpu >= 7)
+		return 6000000ULL;
+	if (cpu >= 4)
+		return 12000000ULL;
+	return 8000000ULL;
+}
+
 static bool sugov_update_next_freq(struct sugov_policy *sg_policy, u64 time,
 				   unsigned int next_freq)
 {
@@ -146,6 +157,13 @@ static bool sugov_update_next_freq(struct sugov_policy *sg_policy, u64 time,
 			return false;
 	} else if (sg_policy->next_freq == next_freq) {
 		return false;
+	} else if (next_freq < sg_policy->next_freq) {
+		s64 delta_ns = time - sg_policy->last_freq_update_time;
+		u64 min_down_ns = max_t(u64, sg_policy->freq_update_delay_ns,
+					sugov_down_delay_ns(sg_policy));
+
+		if (delta_ns < (s64)min_down_ns)
+			return false;
 	}
 
 	sg_policy->next_freq = next_freq;
