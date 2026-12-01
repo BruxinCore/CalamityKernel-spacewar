@@ -1,0 +1,104 @@
+diff --git a/dsp/msm_audio_ion.c b/dsp/msm_audio_ion.c
+index cd6f981..768bd5d 100644
+--- a/dsp/msm_audio_ion.c
++++ b/dsp/msm_audio_ion.c
+@@ -219,7 +219,11 @@ static int msm_audio_ion_unmap_kernel(void *vaddr, void *handle, bool cma_mem)
+ 		goto err;
+ 	}
+ 
++#if (KERNEL_VERSION(6, 2, 0) <= LINUX_VERSION_CODE)
++	dma_buf_vunmap_unlocked((struct dma_buf *)handle, vaddr);
++#else
+ 	dma_buf_vunmap((struct dma_buf *)handle, vaddr);
++#endif
+ 
+ 	rc = dma_buf_end_cpu_access((struct dma_buf *)handle, DMA_BIDIRECTIONAL);
+ 	if (rc) {
+@@ -255,20 +259,25 @@ static int msm_audio_dma_buf_unmap(void *handle, bool cma_mem)
+ 		alloc_data = list_entry(ptr, struct msm_audio_alloc_data, list);
+ 		if (alloc_data->type == MSM_AUDIO_MEM_TYPE_ION) {
+ 			if (alloc_data->handle == handle) {
+-				rc = msm_audio_ion_unmap_kernel(
+-							alloc_data->vaddr,
++				if (alloc_data->vmap) {
++					rc = msm_audio_ion_unmap_kernel(
++							alloc_data->vmap,
+ 							handle, cma_mem);
+-			if (rc) {
+-				pr_err("%s: Unable to unmap ion mem rc: %d\n",
+-				       __func__, rc);
+-				mutex_unlock(&(msm_audio_ion_data.list_mutex));
+-				return rc;
+-			}
++					kfree(alloc_data->vmap);
++					alloc_data->vmap = NULL;
++				}
+ 
+ 				found = true;
++#if (KERNEL_VERSION(6, 2, 0) <= LINUX_VERSION_CODE)
++				dma_buf_unmap_attachment_unlocked(
++							alloc_data->attach,
++							alloc_data->table,
++							DMA_BIDIRECTIONAL);
++#else
+ 				dma_buf_unmap_attachment(alloc_data->attach,
+ 							 alloc_data->table,
+ 							 DMA_BIDIRECTIONAL);
++#endif
+ 
+ 				dma_buf_detach((struct dma_buf *)
+ 						alloc_data->handle,
+@@ -289,9 +298,14 @@ static int msm_audio_dma_buf_unmap(void *handle, bool cma_mem)
+ 			if (alloc_data->handle == handle) {
+ 				found = true;
+ 
+-				dma_free_coherent(cb_dev, alloc_data->len,
+-						  alloc_data->vaddr,
+-						  *(alloc_data->paddr));
++				if (cb_dev && alloc_data->len &&
++				    alloc_data->vaddr && alloc_data->paddr &&
++				    *(alloc_data->paddr)) {
++					dma_free_coherent(cb_dev,
++							  alloc_data->len,
++							  alloc_data->vaddr,
++							  *(alloc_data->paddr));
++				}
+ 
+ 				list_del(&(alloc_data->list));
+ 				kfree(alloc_data);
+@@ -367,7 +381,11 @@ static int msm_audio_ion_map_kernel(void *handle,
+ 		goto exit;
+ 	}
+ 
++#if (KERNEL_VERSION(6, 2, 0) <= LINUX_VERSION_CODE)
++	rc = dma_buf_vmap_unlocked((struct dma_buf *)handle, iosys_vmap);
++#else
+ 	rc = dma_buf_vmap((struct dma_buf *)handle, iosys_vmap);
++#endif
+ 	if (rc) {
+ 		pr_err("%s: kernel mapping of dma_buf failed\n",
+ 		       __func__);
+@@ -451,10 +469,7 @@ static int msm_audio_ion_map_buf(void *handle, dma_addr_t *paddr,
+ 		pr_err("%s: ION memory mapping for AUDIO failed, err:%d\n",
+ 				__func__, rc);
+ 		rc = -ENOMEM;
+-		mutex_lock(&(msm_audio_ion_data.list_mutex));
+-		//msm_audio_dma_buf_unmap(dma_buf, ion_data);
+ 		msm_audio_dma_buf_unmap((struct dma_buf *)handle, false);
+-		mutex_unlock(&(msm_audio_ion_data.list_mutex));
+ 		goto err;
+ 	}
+ 
+@@ -729,7 +744,11 @@ int msm_audio_ion_import_cma(void  **handle, int fd,
+ 		}
+ 	}
+ 
+-	msm_audio_dma_buf_map(*handle, paddr, (dma_addr_t *) plen, &bufsz);
++	rc = msm_audio_ion_dma_buf_map((struct dma_buf *)*handle, paddr, plen, true);
++	if (rc) {
++		pr_err("%s: failed to map ION CMA buf, rc = %d\n", __func__, rc);
++		goto err_ion_flag;
++	}
+ 
+ 	return 0;
+ 

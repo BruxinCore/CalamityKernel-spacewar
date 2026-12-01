@@ -8,7 +8,7 @@ only the surgical bring-up diffs authored for Nothing Phone (1) (Spacewar / SM73
 
 - **display-drivers**: `https://git.codelinaro.org/clo/la/platform/vendor/opensource/display-drivers.git` @ `fe85946f41f9` -> `display-sde-vbif.patch`
 - **graphics-kernel**: `https://git.codelinaro.org/clo/la/platform/vendor/qcom/opensource/graphics-kernel.git` @ `1418e583ed18` -> `graphics-kgsl.patch`
-- **audio-kernel-legacy**: `https://git.codelinaro.org/clo/la/platform/vendor/opensource/audio-kernel.git` @ `5a1060e1fb07` -> `audio-wcd938x-lahaina.patch`
+- **audio-kernel-legacy**: `https://git.codelinaro.org/clo/la/platform/vendor/opensource/audio-kernel.git` @ `5a1060e1fb07` -> `audio-wcd938x-lahaina.patch`, `audio-msm-audio-ion-cma.patch`
 - **dsp-kernel**: `https://git.codelinaro.org/clo/la/platform/vendor/qcom/opensource/dsp-kernel.git` @ `92371be0b59e` -> `dsp-fastrpc-legacy.patch`
 - **dataipa**: `https://git.codelinaro.org/clo/la/platform/vendor/opensource/dataipa.git` @ `392a1090bab9` -> `data-ipa.patch`
 - **qca-wifi-host-cmn**: `https://git.codelinaro.org/clo/la/platform/vendor/qcom-opensource/wlan/qca-wifi-host-cmn.git` @ `d345f3d88f78` -> `wlan-cmn.patch`
