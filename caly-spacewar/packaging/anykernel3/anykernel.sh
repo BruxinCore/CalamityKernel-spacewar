@@ -1,5 +1,5 @@
 properties() { '
-kernel.string=CALY-Kitasan-Stable 6.12.92 LTS by NerokiStyle
+kernel.string=CALY-Kitasan-Stable 6.12.119 LTS by NerokiStyle
 do.devicecheck=1
 do.modules=0
 do.systemless=1
@@ -57,8 +57,8 @@ update_vrd() {
   mkdir -p "$base/lib/modules";
   cp -af "$AKHOME/caly_payload/modules/"* "$base/lib/modules/";
   ln -sf . "$base/lib/modules/5.4-gki";
-  ln -sf . "$base/lib/modules/6.12.92-CALY-Kitasan";
-  ln -sf . "$base/lib/modules/6.12.92-CALY-Kitasan-Stable";
+  ln -sf . "$base/lib/modules/6.12.119-CALY-Kitasan";
+  ln -sf . "$base/lib/modules/6.12.119-CALY-Kitasan-Stable";
   if [ -f "$AKHOME/caly_payload/firmware/tfa98xx.cnt" ]; then
     mkdir -p "$base/lib/firmware";
     cp -af "$AKHOME/caly_payload/firmware/tfa98xx.cnt" "$base/lib/firmware/tfa98xx.cnt";
