@@ -13,6 +13,19 @@ index 2ca6877..d8342a6 100644
  #else
  #define WLAN_INI_FILE              "wlan/" PREFIX "qcom_cfg.ini"
  #define WLAN_MAC_FILE              "wlan/" PREFIX "wlan_mac.bin"
+diff --git a/core/hdd/src/wlan_hdd_cfg80211.c b/core/hdd/src/wlan_hdd_cfg80211.c
+index f32d918..d00cbfa 100644
+--- a/core/hdd/src/wlan_hdd_cfg80211.c
++++ b/core/hdd/src/wlan_hdd_cfg80211.c
+@@ -24245,7 +24245,7 @@ static int __wlan_hdd_cfg80211_set_mon_ch(struct wiphy *wiphy,
+ 	return 0;
+ }
+ 
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
++#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 98))
+ /*
+  * wlan_hdd_cfg80211_set_mon_ch() - Set monitor mode capture channel
+  * @wiphy: Handle to struct wiphy to get handle to module context.
 diff --git a/core/hdd/src/wlan_hdd_debugfs.c b/core/hdd/src/wlan_hdd_debugfs.c
 index 9aff46a..7259d2d 100644
 --- a/core/hdd/src/wlan_hdd_debugfs.c
