@@ -20,9 +20,10 @@ use kernel::{
     c_str,
     error::Result,
     ffi::c_int,
+    fs::file::Offset,
     fs::{File, LocalFile},
     ioctl::_IOC_SIZE,
-    miscdevice::{loff_t, IovIter, Kiocb, MiscDevice, MiscDeviceOptions, MiscDeviceRegistration},
+    miscdevice::{IovIter, Kiocb, MiscDevice, MiscDeviceOptions, MiscDeviceRegistration},
     mm::virt::{flags as vma_flags, VmaNew},
     page::{page_align, PAGE_MASK, PAGE_SIZE},
     page_size_compat::__page_align,
@@ -49,7 +50,7 @@ const PROT_MASK: usize = PROT_EXEC | PROT_READ | PROT_WRITE;
 mod ashmem_shrinker;
 
 mod ashmem_range;
-use ashmem_range::{Area, AshmemGuard, NewRange, ASHMEM_MUTEX, LRU_COUNT};
+use ashmem_range::{Area, AshmemGuard, NewRange, ASHMEM_MUTEX};
 
 mod shmem;
 use shmem::ShmemFile;
@@ -217,7 +218,7 @@ impl MiscDevice for Ashmem {
         Ok(())
     }
 
-    fn llseek(me: Pin<&Ashmem>, file: &LocalFile, offset: loff_t, whence: c_int) -> Result<loff_t> {
+    fn llseek(me: Pin<&Ashmem>, file: &LocalFile, offset: Offset, whence: c_int) -> Result<Offset> {
         let asma_file = {
             let asma = me.inner.lock();
             if asma.size == 0 {
@@ -493,10 +494,11 @@ impl Ashmem {
             return Err(EPERM);
         }
         let mut guard = AshmemGuard(ASHMEM_MUTEX.lock());
-        let total_num_pages = LRU_COUNT.load(Ordering::Relaxed);
-        let _num_freed = guard.free_lru(usize::MAX);
+        let total_num_pages = guard.lru_count();
+        let _num_freed = guard.free_lru(None);
         // ASHMEM_PURGE_ALL_CACHES returns the total number of pages even if we stopped early.
-        Ok(isize::try_from(total_num_pages).unwrap_or(isize::MAX))
+        // Cap at `c_int::MAX` since `vfs_ioctl` truncates the return value to `c_int`.
+        Ok(u128::min(total_num_pages, c_int::MAX as u128) as isize)
     }
 }
 

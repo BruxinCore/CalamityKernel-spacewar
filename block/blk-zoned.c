@@ -50,6 +50,11 @@ static const char *const zone_cond_name[] = {
 /*
  * Per-zone write plug.
  * @node: hlist_node structure for managing the plug using a hash table.
+ * @bio_list: The list of BIOs that are currently plugged.
+ * @bio_work: Work struct to handle issuing of plugged BIOs
+ * @rcu_head: RCU head to free zone write plugs with an RCU grace period.
+ * @disk: The gendisk the plug belongs to.
+ * @lock: Spinlock to atomically manipulate the plug.
  * @ref: Zone write plug reference counter. A zone write plug reference is
  *       always at least 1 when the plug is hashed in the disk plug hash table.
  *       The reference is incremented whenever a new BIO needing plugging is
@@ -59,30 +64,25 @@ static const char *const zone_cond_name[] = {
  *       reference is dropped whenever the zone of the zone write plug is reset,
  *       finished and when the zone becomes full (last write BIO to the zone
  *       completes).
- * @lock: Spinlock to atomically manipulate the plug.
  * @flags: Flags indicating the plug state.
  * @zone_no: The number of the zone the plug is managing.
  * @wp_offset: The zone write pointer location relative to the start of the zone
  *             as a number of 512B sectors.
  * @from_cpu: Software queue to submit writes from for drivers that preserve
  *	the write order.
- * @bio_list: The list of BIOs that are currently plugged.
- * @bio_work: Work struct to handle issuing of plugged BIOs
- * @rcu_head: RCU head to free zone write plugs with an RCU grace period.
- * @disk: The gendisk the plug belongs to.
  */
 struct blk_zone_wplug {
 	struct hlist_node	node;
-	refcount_t		ref;
-	spinlock_t		lock;
-	unsigned int		flags;
-	unsigned int		zone_no;
-	unsigned int		wp_offset;
 	int			from_cpu;
 	struct bio_list		bio_list;
 	struct work_struct	bio_work;
 	struct rcu_head		rcu_head;
 	struct gendisk		*disk;
+	spinlock_t		lock;
+	refcount_t		ref;
+	unsigned int		flags;
+	unsigned int		zone_no;
+	unsigned int		wp_offset;
 };
 
 /*
@@ -98,10 +98,16 @@ struct blk_zone_wplug {
  *    to prevent new references to the zone write plug to be taken for
  *    newly incoming BIOs. A zone write plug flagged with this flag will be
  *    freed once all remaining references from BIOs or functions are dropped.
+ *  - BLK_ZONE_WPLUG_SERIALIZED: Indicates that a REQ_ZONE_SERIALIZED write
+ *    (e.g. REQ_PREFLUSH/REQ_FUA write passing through the flush machinery and
+ *    the requeue list) is in flight. The zone write plug stays plugged and
+ *    plugged BIOs are not submitted until that write completes, even if other
+ *    pipelined writes for the zone complete earlier.
  */
 #define BLK_ZONE_WPLUG_PLUGGED		(1U << 0)
 #define BLK_ZONE_WPLUG_NEED_WP_UPDATE	(1U << 1)
 #define BLK_ZONE_WPLUG_UNHASHED		(1U << 2)
+#define BLK_ZONE_WPLUG_SERIALIZED	(1U << 3)
 
 /**
  * blk_zone_cond_str - Return string XXX in BLK_ZONE_COND_XXX.
@@ -169,7 +175,6 @@ int blkdev_report_zones(struct block_device *bdev, sector_t sector,
 			unsigned int nr_zones, report_zones_cb cb, void *data)
 {
 	struct gendisk *disk = bdev->bd_disk;
-	sector_t capacity = get_capacity(disk);
 	struct disk_report_zones_cb_args args = {
 		.disk = disk,
 		.user_cb = cb,
@@ -179,7 +184,7 @@ int blkdev_report_zones(struct block_device *bdev, sector_t sector,
 	if (!bdev_is_zoned(bdev) || WARN_ON_ONCE(!disk->fops->report_zones))
 		return -EOPNOTSUPP;
 
-	if (!nr_zones || sector >= capacity)
+	if (!nr_zones || sector >= get_capacity(disk))
 		return 0;
 
 	return disk->fops->report_zones(disk, sector, nr_zones,
@@ -614,7 +619,7 @@ static inline void blk_zone_wplug_bio_io_error(struct blk_zone_wplug *zwplug,
 	bio_clear_flag(bio, BIO_ZONE_WRITE_PLUGGING);
 	bio_io_error(bio);
 	disk_put_zone_wplug(zwplug);
-	/* Drop the reference taken by disk_zone_wplug_add_bio(() */
+	/* Drop the reference taken by disk_zone_wplug_add_bio(). */
 	blk_queue_exit(q);
 }
 
@@ -635,7 +640,12 @@ static void disk_zone_wplug_abort(struct blk_zone_wplug *zwplug)
 	while ((bio = bio_list_pop(&zwplug->bio_list)))
 		blk_zone_wplug_bio_io_error(zwplug, bio);
 
-	zwplug->flags &= ~BLK_ZONE_WPLUG_PLUGGED;
+	/*
+	 * Keep the zone write plug plugged while a serialized write is in
+	 * flight, the completion of that write will unplug it.
+	 */
+	if (!(zwplug->flags & BLK_ZONE_WPLUG_SERIALIZED))
+		zwplug->flags &= ~BLK_ZONE_WPLUG_PLUGGED;
 }
 
 /*
@@ -985,7 +995,7 @@ static bool blk_zone_wplug_prepare_bio(struct blk_zone_wplug *zwplug,
 		 * so that we can restore its operation code on completion.
 		 */
 		bio_set_flag(bio, BIO_EMULATES_ZONE_APPEND);
-	} else if (!(disk->queue->limits.features & BLK_FEAT_ZWOR)) {
+	} else {
 		/*
 		 * Check for non-sequential writes early as we know that BIOs
 		 * with a start sector not unaligned to the zone write pointer
@@ -1049,6 +1059,15 @@ static bool blk_zone_wplug_handle_write(struct bio *bio, unsigned int nr_segs,
 		return true;
 	}
 
+	/*
+	 * Disable write pipelining while a flush request is in progress since
+	 * these requests pass through the requeue list and hence could be
+	 * reordered if pipelined.
+	 */
+	if (bio->bi_opf & (REQ_PREFLUSH | REQ_FUA) &&
+	    !bdev_test_flag(bio->bi_bdev, BD_HAS_SUBMIT_BIO))
+		bio->bi_opf |= REQ_ZONE_SERIALIZED;
+
 	/* Indicate that this BIO is being handled using zone write plugging. */
 	bio_set_flag(bio, BIO_ZONE_WRITE_PLUGGING);
 
@@ -1078,8 +1097,9 @@ static bool blk_zone_wplug_handle_write(struct bio *bio, unsigned int nr_segs,
 			from_cpu = zwplug->from_cpu;
 		else
 			from_cpu = smp_processor_id();
-		if (from_cpu != rq_cpu &&
-		    !(disk->queue->limits.features & BLK_FEAT_ZWOR)) {
+		if ((from_cpu != rq_cpu && !blk_use_zwor(disk->queue)) ||
+		    !bio_list_empty(&zwplug->bio_list) ||
+		    work_busy(&zwplug->bio_work)) {
 			zwplug->from_cpu = from_cpu;
 			goto add_to_bio_list;
 		}
@@ -1091,18 +1111,24 @@ static bool blk_zone_wplug_handle_write(struct bio *bio, unsigned int nr_segs,
 		return true;
 	}
 
-	if (pipeline_zwr) {
+	if (pipeline_zwr && !(bio->bi_opf & REQ_ZONE_SERIALIZED)) {
 		/*
-		 * The block driver preserves the write order. Submit future
-		 * writes from the same CPU core as ongoing writes.
+		 * The block driver preserves the write order and serialization
+		 * is not required. Submit future writes from the same CPU core
+		 * as ongoing writes.
 		 */
 		zwplug->from_cpu = from_cpu;
 	} else {
 		/*
-		 * The block driver does not preserve the write order. Plug and
-		 * let the caller submit the BIO.
+		 * The block driver does not preserve the write order or
+		 * serialization is required. Plug and let the caller submit the
+		 * BIO.
 		 */
 		zwplug->flags |= BLK_ZONE_WPLUG_PLUGGED;
+		if (bio->bi_opf & REQ_ZONE_SERIALIZED) {
+			WARN_ON_ONCE(zwplug->flags & BLK_ZONE_WPLUG_SERIALIZED);
+			zwplug->flags |= BLK_ZONE_WPLUG_SERIALIZED;
+		}
 	}
 
 	spin_unlock_irqrestore(&zwplug->lock, flags);
@@ -1228,11 +1254,30 @@ bool blk_zone_plug_bio(struct bio *bio, unsigned int nr_segs, int rq_cpu)
 EXPORT_SYMBOL_GPL(blk_zone_plug_bio);
 
 static void disk_zone_wplug_unplug_bio(struct gendisk *disk,
-				       struct blk_zone_wplug *zwplug)
+				       struct blk_zone_wplug *zwplug,
+				       bool serialized)
 {
 	unsigned long flags;
 
 	spin_lock_irqsave(&zwplug->lock, flags);
+
+	if (serialized) {
+		/*
+		 * The serialized write completed, allow dispatching the BIOs
+		 * plugged behind it.
+		 */
+		WARN_ON_ONCE(!(zwplug->flags & BLK_ZONE_WPLUG_SERIALIZED));
+		zwplug->flags &= ~BLK_ZONE_WPLUG_SERIALIZED;
+	} else if (zwplug->flags & BLK_ZONE_WPLUG_SERIALIZED) {
+		/*
+		 * A serialized write is still in flight: keep the zone write
+		 * plug plugged, the completion of that write will unplug it.
+		 * Otherwise, the completion of an earlier pipelined write would
+		 * let plugged BIOs be dispatched ahead of the serialized write.
+		 */
+		spin_unlock_irqrestore(&zwplug->lock, flags);
+		return;
+	}
 
 	/* Schedule submission of the next plugged BIO if we have one. */
 	if (!bio_list_empty(&zwplug->bio_list)) {
@@ -1320,7 +1365,7 @@ void blk_zone_write_plug_bio_endio(struct bio *bio)
 	 * plugged BIO here.
 	 */
 	if (bdev_test_flag(bio->bi_bdev, BD_HAS_SUBMIT_BIO))
-		disk_zone_wplug_unplug_bio(disk, zwplug);
+		disk_zone_wplug_unplug_bio(disk, zwplug, false);
 
 	/* Drop the reference we took when entering this function. */
 	disk_put_zone_wplug(zwplug);
@@ -1343,7 +1388,8 @@ void blk_zone_write_plug_finish_request(struct request *req)
 	 */
 	disk_put_zone_wplug(zwplug);
 
-	disk_zone_wplug_unplug_bio(disk, zwplug);
+	disk_zone_wplug_unplug_bio(disk, zwplug,
+				   req->cmd_flags & REQ_ZONE_SERIALIZED);
 
 	/* Drop the reference we took when entering this function. */
 	disk_put_zone_wplug(zwplug);
@@ -1357,7 +1403,7 @@ static void blk_zone_wplug_bio_work(struct work_struct *work)
 	struct block_device *bdev;
 	unsigned long flags;
 	struct bio *bio;
-	bool prepared;
+	bool prepared, serialized;
 
 	do {
 		/*
@@ -1365,6 +1411,14 @@ static void blk_zone_wplug_bio_work(struct work_struct *work)
 		 * the plugged flag.
 		 */
 		spin_lock_irqsave(&zwplug->lock, flags);
+		/*
+		 * Do not submit anything while a serialized write is in
+		 * flight, its completion will reschedule this work.
+		 */
+		if (zwplug->flags & BLK_ZONE_WPLUG_SERIALIZED) {
+			spin_unlock_irqrestore(&zwplug->lock, flags);
+			goto put_zwplug;
+		}
 		bio = bio_list_pop(&zwplug->bio_list);
 		if (!bio) {
 			zwplug->flags &= ~BLK_ZONE_WPLUG_PLUGGED;
@@ -1378,6 +1432,10 @@ static void blk_zone_wplug_bio_work(struct work_struct *work)
 					 bio_sectors(bio));
 
 		prepared = blk_zone_wplug_prepare_bio(zwplug, bio);
+		if (prepared && (bio->bi_opf & REQ_ZONE_SERIALIZED)) {
+			WARN_ON_ONCE(zwplug->flags & BLK_ZONE_WPLUG_SERIALIZED);
+			zwplug->flags |= BLK_ZONE_WPLUG_SERIALIZED;
+		}
 		spin_unlock_irqrestore(&zwplug->lock, flags);
 
 		if (!prepared) {
@@ -1386,6 +1444,7 @@ static void blk_zone_wplug_bio_work(struct work_struct *work)
 		}
 
 		bdev = bio->bi_bdev;
+		serialized = bio->bi_opf & REQ_ZONE_SERIALIZED;
 
 		/*
 		 * blk-mq devices will reuse the extra reference on the request
@@ -1399,6 +1458,9 @@ static void blk_zone_wplug_bio_work(struct work_struct *work)
 		} else {
 			blk_mq_submit_bio(bio);
 		}
+
+		if (serialized)
+			break;
 	} while (pipeline_zwr);
 
 put_zwplug:

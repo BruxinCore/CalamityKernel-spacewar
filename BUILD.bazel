@@ -174,6 +174,7 @@ filegroup(
 
             # ABI and symbol list files
             "gki/**",
+            "microdroid/**",
         ],
     ),
     visibility = ["//visibility:public"],
@@ -204,12 +205,14 @@ filegroup(
         "gki/aarch64/symbols/mtktv",
         "gki/aarch64/symbols/nvidia",
         "gki/aarch64/symbols/oplus",
+        "gki/aarch64/symbols/paragon",
         "gki/aarch64/symbols/pixel",
         "gki/aarch64/symbols/pixel_watch",
         "gki/aarch64/symbols/qcom",
         "gki/aarch64/symbols/rockchip",
         "gki/aarch64/symbols/rtkstb",
         "gki/aarch64/symbols/rtktv",
+        "gki/aarch64/symbols/sony",
         "gki/aarch64/symbols/syna",
         "gki/aarch64/symbols/tcl",
         "gki/aarch64/symbols/telechips",
@@ -526,17 +529,49 @@ kernel_build(
         "vmlinux.symvers",
     ],
     arch = "arm64",
+    collect_unstripped_modules = True,
     defconfig = "arch/arm64/configs/microdroid_defconfig",
+    kmi_symbol_list = "microdroid/aarch64/symbols/base",
     make_goals = [
         "Image",
+        "modules",
     ],
     makefile = ":Makefile",
+    module_outs = [
+        "drivers/dma-buf/heaps/system_heap.ko",
+        "drivers/iommu/pkvm-pviommu.ko",
+    ],
+    protected_module_names_list = ":microdroid_aarch64_protected_module_names",
+    trim_nonlisted_kmi = True,
+)
+
+write_file(
+    name = "microdroid_aarch64_protected_module_names",
+    out = "microdroid/aarch64/protected_module_names",
+    content = [
+        "drivers/dma-buf/heaps/system_heap",
+        "drivers/iommu/pkvm-pviommu",
+        "",  # Ensure new line at the end.
+    ],
+)
+
+kernel_abi(
+    name = "kernel_aarch64_microdroid_abi",
+    abi_definition_stg = "microdroid/aarch64/abi.stg",
+    define_abi_targets = True,
+    kernel_build = "kernel_aarch64_microdroid",
+)
+
+kernel_modules_install(
+    name = "kernel_aarch64_microdroid_modules_install",
+    kernel_build = ":kernel_aarch64_microdroid",
 )
 
 pkg_files(
     name = "kernel_aarch64_microdroid_dist_files",
     srcs = [
         ":kernel_aarch64_microdroid",
+        ":kernel_aarch64_microdroid_modules_install",
     ],
     strip_prefix = strip_prefix.files_only(),
     visibility = ["//visibility:private"],
@@ -1783,6 +1818,7 @@ ddk_headers(
         ":all_headers_allowlist_aarch64_globs",
         ":all_headers_allowlist_common_globs",
         ":all_headers_allowlist_exynos",
+        ":all_headers_allowlist_vivo",
         ":pkvm_headers_aarch64",
         ":xhci_headers",
     ],
@@ -1943,6 +1979,19 @@ ddk_headers(
         "kernel/sched/sched.h",
         "kernel/sched/stats.h",
         "kernel/workqueue_internal.h",
+    ],
+    visibility = ["//visibility:private"],
+)
+
+ddk_headers(
+    name = "all_headers_allowlist_vivo",
+    hdrs = [
+        "fs/f2fs/f2fs.h",
+        "fs/f2fs/iostat.h",
+        "fs/f2fs/node.h",
+        "fs/f2fs/segment.h",
+        "mm/internal.h",
+        "mm/swap.h",
     ],
     visibility = ["//visibility:private"],
 )

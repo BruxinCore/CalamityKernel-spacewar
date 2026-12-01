@@ -248,10 +248,84 @@ type 'struct bindings::bindings_raw::net' changed
   member 'struct bindings::bindings_raw::sock* diag_nlsk' was added
 
 type 'struct task_struct' changed
+  member 'u64 __kabi_reserved3' was removed
+  member 'union { struct { unsigned int user_dumpable:1; }; struct { u64 __kabi_reserved3; }; union { }; }' was added
+
+type 'struct bindings::bindings_raw::task_struct' changed
+  member 'u64 __kabi_reserved3' was removed
+  member 'union bindings::bindings_raw::task_struct__bindgen_ty_3 __bindgen_anon_3' was added
+
+type 'struct cfs_rq' changed
+  member 'u64 min_vruntime' was removed
+  member 'union { struct { union { u64 min_vruntime; u64 zero_vruntime; }; }; struct { u64 __kabi_renamedmin_vruntime; }; union { }; }' was added
+
+type 'struct task_struct' changed
   member 'union { cpumask_var_t cpumask_sme_dvmsync; struct { u64 __kabi_reserved2; }; union { }; }' was removed
   member 'union { u64 __donotuse_b448672457; struct { u64 __kabi_reserved2; }; union { }; }' was added
 
 type 'union bindings::bindings_raw::task_struct__bindgen_ty_2' changed
   member 'struct bindings::bindings_raw::cpumask cpumask_sme_dvmsync[1]' was removed
   member 'u64 __donotuse_b448672457' was added
+
+type 'struct fscrypt_operations' changed
+  member 'u64 __kabi_reserved1' was removed
+  member 'union { unsigned int(* get_devices_new)(struct super_block*, struct block_device**); struct { u64 __kabi_reserved1; }; union { }; }' was added
+
+type 'struct fscrypt_master_key' changed
+  byte size changed from 872 to 360
+  member 'struct fscrypt_prepared_key mk_direct_keys[11]' was removed
+  member 'struct fscrypt_prepared_key mk_iv_ino_lblk_64_keys[11]' was removed
+  member 'struct fscrypt_prepared_key mk_iv_ino_lblk_32_keys[11]' was removed
+  member 'struct list_head mk_mode_keys' was added
+  3 members ('siphash_key_t mk_ino_hash_key' .. 'bool mk_present') changed
+    offset changed by -4096
+
+type 'struct fscrypt_master_key' changed
+  byte size changed from 360 to 368
+  member changed from 'struct key* mk_users' to 'struct list_head mk_users'
+    type changed from 'struct key*' to 'struct list_head'
+  6 members ('struct list_head mk_decrypted_inodes' .. 'bool mk_present') changed
+    offset changed by 64
+
+function symbol changed from 'int __traceiter_android_vh_handle_data_error(void*, struct dm_verity*, sector_t, struct dm_verity_io*, const u8*, const u8*)' to 'int __traceiter_android_vh_handle_data_error(void*, const char*, sector_t, const u8*, unsigned int, const u8*, const u8*, unsigned int, const u8*, unsigned int, unsigned int)'
+  CRC changed from 0x7d7436fe to 0x8dd9151b
+  type changed from 'int(void*, struct dm_verity*, sector_t, struct dm_verity_io*, const u8*, const u8*)' to 'int(void*, const char*, sector_t, const u8*, unsigned int, const u8*, const u8*, unsigned int, const u8*, unsigned int, unsigned int)'
+    parameter 2 type changed from 'struct dm_verity*' to 'const char*'
+      pointed-to type changed from 'struct dm_verity' to 'const char'
+        qualifier const added
+        underlying type changed from 'struct dm_verity' to 'char'
+    parameter 4 type changed from 'struct dm_verity_io*' to 'const u8*'
+      pointed-to type changed from 'struct dm_verity_io' to 'const u8'
+        qualifier const added
+        underlying type changed from 'struct dm_verity_io' to 'u8' = '__u8' = 'unsigned char'
+          resolved type changed from 'struct dm_verity_io' to 'unsigned char'
+    parameter 5 type changed from 'const u8*' to 'unsigned int'
+    parameter 7 of type 'const u8*' was added
+    parameter 8 of type 'unsigned int' was added
+    parameter 9 of type 'const u8*' was added
+    parameter 10 of type 'unsigned int' was added
+    parameter 11 of type 'unsigned int' was added
+
+function symbol changed from 'int __traceiter_android_vh_handle_metadata_error(void*, struct dm_verity*, sector_t, struct dm_verity_io*, const u8*)' to 'int __traceiter_android_vh_handle_metadata_error(void*, const char*, sector_t, const u8*, unsigned int, const u8*, const u8*, unsigned int, const u8*, unsigned int, unsigned int)'
+  CRC changed from 0xec6001f1 to 0x8dd9151b
+  type changed from 'int(void*, struct dm_verity*, sector_t, struct dm_verity_io*, const u8*)' to 'int(void*, const char*, sector_t, const u8*, unsigned int, const u8*, const u8*, unsigned int, const u8*, unsigned int, unsigned int)'
+    parameter 2 type changed from 'struct dm_verity*' to 'const char*'
+      pointed-to type changed from 'struct dm_verity' to 'const char'
+        qualifier const added
+        underlying type changed from 'struct dm_verity' to 'char'
+    parameter 4 type changed from 'struct dm_verity_io*' to 'const u8*'
+      pointed-to type changed from 'struct dm_verity_io' to 'const u8'
+        qualifier const added
+        underlying type changed from 'struct dm_verity_io' to 'u8' = '__u8' = 'unsigned char'
+          resolved type changed from 'struct dm_verity_io' to 'unsigned char'
+    parameter 5 type changed from 'const u8*' to 'unsigned int'
+    parameter 6 of type 'const u8*' was added
+    parameter 7 of type 'const u8*' was added
+    parameter 8 of type 'unsigned int' was added
+    parameter 9 of type 'const u8*' was added
+    parameter 10 of type 'unsigned int' was added
+    parameter 11 of type 'unsigned int' was added
+
+type 'struct dw_pcie_rp' changed
+  member 'union { bool keep_rp_msi_en:1; unsigned char __kabi_ignored1; }' was added
 
