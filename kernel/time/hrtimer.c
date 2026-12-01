@@ -2144,6 +2144,11 @@ long hrtimer_nanosleep(ktime_t rqtp, const enum hrtimer_mode mode,
 	u64 delta_ns = current->timer_slack_ns;
 	int ret = 0;
 
+	if (rt_task(current) || task_nice(current) < 0)
+		delta_ns = 0;
+	else if (delta_ns && task_nice(current) > 0 && delta_ns < 250000ULL)
+		delta_ns = 250000ULL;
+
 	trace_android_vh_adjust_timer_slack(current, &expires, &delta_ns,
 					    ANDROID_TIMER_SLACK_NANOSLEEP);
 	hrtimer_init_sleeper_on_stack(&t, clockid, mode);
