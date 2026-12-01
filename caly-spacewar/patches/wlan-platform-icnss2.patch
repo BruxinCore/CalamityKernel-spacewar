@@ -21,27 +21,10 @@ index 596a26d..c5a6b43 100644
  	return 0;
  }
 diff --git a/icnss2/main.c b/icnss2/main.c
-index 08183cb..6d8c025 100644
+index 08183cb..8e2335c 100644
 --- a/icnss2/main.c
 +++ b/icnss2/main.c
-@@ -1561,6 +1561,8 @@ static int icnss_call_driver_probe(struct icnss_priv *priv)
- 	int ret = 0;
- 	int probe_cnt = 0;
- 
-+	pr_emerg("CALY_ICNSS: call_driver_probe ops=%px probe=%px state=0x%lx\n",
-+		 priv->ops, priv->ops ? priv->ops->probe : NULL, priv->state);
- 	if (!priv->ops || !priv->ops->probe)
- 		return 0;
- 
-@@ -1578,6 +1580,7 @@ static int icnss_call_driver_probe(struct icnss_priv *priv)
- 		if (ret != -EPROBE_DEFER)
- 			break;
- 	}
-+	pr_emerg("CALY_ICNSS: probe done ret=%d state=0x%lx cnt=%d\n", ret, priv->state, probe_cnt);
- 	if (ret < 0) {
- 		icnss_pr_err("Driver probe failed: %d, state: 0x%lx, probe_cnt: %d\n",
- 			     ret, priv->state, probe_cnt);
-@@ -6437,8 +6440,7 @@ static inline void icnss_runtime_pm_deinit(struct icnss_priv *priv)
+@@ -6437,8 +6437,7 @@ static inline void icnss_runtime_pm_deinit(struct icnss_priv *priv)
  
  static inline bool icnss_use_nv_mac(struct icnss_priv *priv)
  {
@@ -51,3 +34,33 @@ index 08183cb..6d8c025 100644
  }
  
  static void rproc_restart_level_notifier(void *data, struct rproc *rproc)
+@@ -6942,9 +6941,11 @@ static int icnss_pm_suspend(struct device *dev)
+ 			    !test_bit(ICNSS_MODE_ON, &priv->state))
+ 				return 0;
+ 
+-			ret = icnss_send_smp2p(priv, ICNSS_POWER_SAVE_ENTER,
+-					       ICNSS_SMP2P_OUT_POWER_SAVE);
+-			icnss_pci_set_suspended(priv, 1);
++			if (priv->device_id != WCN6750_DEVICE_ID) {
++				ret = icnss_send_smp2p(priv, ICNSS_POWER_SAVE_ENTER,
++						       ICNSS_SMP2P_OUT_POWER_SAVE);
++				icnss_pci_set_suspended(priv, 1);
++			}
+ 		}
+ 		priv->stats.pm_suspend++;
+ 		set_bit(ICNSS_PM_SUSPEND, &priv->state);
+@@ -7089,9 +7090,11 @@ static int icnss_pm_runtime_suspend(struct device *dev)
+ 		    !test_bit(ICNSS_MODE_ON, &priv->state))
+ 			return 0;
+ 
+-		ret = icnss_send_smp2p(priv, ICNSS_POWER_SAVE_ENTER,
+-				       ICNSS_SMP2P_OUT_POWER_SAVE);
+-		icnss_pci_set_suspended(priv, 1);
++		if (priv->device_id != WCN6750_DEVICE_ID) {
++			ret = icnss_send_smp2p(priv, ICNSS_POWER_SAVE_ENTER,
++					       ICNSS_SMP2P_OUT_POWER_SAVE);
++			icnss_pci_set_suspended(priv, 1);
++		}
+ 	}
+ out:
+ 	return ret;
