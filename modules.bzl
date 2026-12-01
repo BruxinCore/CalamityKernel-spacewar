@@ -52,6 +52,7 @@ _COMMON_GKI_MODULES_LIST = [
     "drivers/virtio/virtio_pci.ko",
     "drivers/virtio/virtio_pci_legacy_dev.ko",
     "drivers/virtio/virtio_pci_modern_dev.ko",
+    "drivers/watchdog/pretimeout_dump.ko",
     "fs/netfs/netfs.ko",
     "kernel/kheaders.ko",
     "lib/crypto/libarc4.ko",
@@ -189,6 +190,12 @@ _KUNIT_CLK_MODULES_LIST = [
     "drivers/clk/clk_kunit_helpers.ko",
 ]
 
+# KUnit modules that depend on RUST && 64BIT
+_KUNIT_RUST_MODULES_LIST = [
+    # keep sorted
+    "drivers/android/tests/wrapfd_kunit.ko",
+]
+
 # buildifier: disable=unnamed-macro
 def get_kunit_modules_list(arch = None):
     """ Provides the list of GKI modules.
@@ -203,11 +210,11 @@ def get_kunit_modules_list(arch = None):
     if arch == "arm":
         kunit_modules_list += _KUNIT_CLK_MODULES_LIST
     elif arch == "arm64":
-        kunit_modules_list += _KUNIT_CLK_MODULES_LIST
+        kunit_modules_list += _KUNIT_CLK_MODULES_LIST + _KUNIT_RUST_MODULES_LIST
     elif arch == "i386":
         kunit_modules_list += []
     elif arch == "x86_64":
-        kunit_modules_list += []
+        kunit_modules_list += _KUNIT_RUST_MODULES_LIST
     else:
         fail("{}: arch {} not supported. Use one of [arm, arm64, i386, x86_64]".format(
             str(native.package_relative_label(":x")).removesuffix(":x"),
