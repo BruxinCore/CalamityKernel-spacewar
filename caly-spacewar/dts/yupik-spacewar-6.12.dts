@@ -4546,7 +4546,6 @@
 			qcom,tx-wrapper-cache-max-size = <0x190>;
 			qcom,rmnet-ctl-enable;
 			qcom,wan-use-skb-page;
-			qcom,tx-poll;
 			qcom,tx-napi;
 			qcom,lan-rx-napi;
 			qcom,ipa-endp-delay-wa-v2;
