@@ -1,3 +1,58 @@
+diff --git a/drivers/platform/msm/gsi/gsi.c b/drivers/platform/msm/gsi/gsi.c
+index c8b1893..75e5914 100644
+--- a/drivers/platform/msm/gsi/gsi.c
++++ b/drivers/platform/msm/gsi/gsi.c
+@@ -4706,13 +4706,22 @@ int gsi_config_channel_mode(unsigned long chan_hdl, enum gsi_chan_mode mode)
+ 		 * to losing an interrupt. For these versions an
+ 		 * explicit check is needed after enabling the interrupt
+ 		 */
+-		if ((gsi_ctx->per.ver == GSI_VER_2_2 ||
+-		    gsi_ctx->per.ver == GSI_VER_2_5) &&
++		if ((gsi_ctx->per.ver >= GSI_VER_2_2 &&
++		    gsi_ctx->per.ver < GSI_VER_3_0) &&
+ 			!gsi_ctx->per.skip_ieob_mask_wa) {
+ 			u32 src = gsihal_read_reg_n(
+ 				GSI_EE_n_CNTXT_SRC_IEOB_IRQ,
+ 				gsi_ctx->per.ee);
+-			if (src & (1 << ctx->evtr->id)) {
++			bool ev_pending = false;
++
++			if (ctx->props.dir == GSI_CHAN_DIR_FROM_GSI && ctx->evtr) {
++				uint64_t rp = ctx->evtr->props.gsi_read_event_ring_rp(
++					&ctx->evtr->props, ctx->evtr->id, gsi_ctx->per.ee);
++				rp |= ctx->evtr->ring.rp & GSI_MSB_MASK;
++				ev_pending = (rp != READ_ONCE(ctx->evtr->ring.rp_local));
++			}
++
++			if ((src & (1 << ctx->evtr->id)) || ev_pending) {
+ 				if (gsi_ctx->per.ver >= GSI_VER_3_0) {
+ 					__gsi_config_ieob_irq_k(gsi_ctx->per.ee,
+ 						gsihal_get_ch_reg_idx(ctx->evtr->id),
+@@ -4725,7 +4734,7 @@ int gsi_config_channel_mode(unsigned long chan_hdl, enum gsi_chan_mode mode)
+ 						gsihal_get_ch_reg_mask(ctx->evtr->id));
+ 				}
+ 				else {
+-					__gsi_config_ieob_irq(gsi_ctx->per.ee, 1 << 
++					__gsi_config_ieob_irq(gsi_ctx->per.ee, 1 <<
+ 						ctx->evtr->id, 0);
+ 					gsihal_write_reg_n(
+ 						GSI_EE_n_CNTXT_SRC_IEOB_IRQ_CLR,
+@@ -4737,6 +4746,15 @@ int gsi_config_channel_mode(unsigned long chan_hdl, enum gsi_chan_mode mode)
+ 									flags);
+ 				chan_mode = atomic_xchg(&ctx->poll_mode,
+ 						GSI_CHAN_MODE_POLL);
++				for (i = 0; i < ctx->evtr->num_of_chan_allocated; i++)
++					atomic_set(&ctx->evtr->chan[i]->poll_mode,
++						GSI_CHAN_MODE_POLL);
++				if (gsi_ctx->coal_info.evchid == ctx->evtr->id) {
++					coal_ctx = &gsi_ctx->chan[gsi_ctx->coal_info.ch_id];
++					if (coal_ctx != NULL)
++						atomic_set(&coal_ctx->poll_mode,
++							GSI_CHAN_MODE_POLL);
++				}
+ 				spin_unlock_irqrestore(
+ 					&ctx->evtr->ring.slock, flags);
+ 				ctx->stats.poll_pending_irq++;
 diff --git a/drivers/platform/msm/ipa/ipa_clients/ncm_ipa_trace.h b/drivers/platform/msm/ipa/ipa_clients/ncm_ipa_trace.h
 index 2e28c7c..597a527 100644
 --- a/drivers/platform/msm/ipa/ipa_clients/ncm_ipa_trace.h
@@ -47,3 +102,149 @@ index ed91ad1..0e0a162 100644
  MODULE_LICENSE("GPL v2");
  MODULE_DESCRIPTION("IPA HW device driver");
  
+diff --git a/drivers/platform/msm/ipa/ipa_v3/ipa_dp.c b/drivers/platform/msm/ipa/ipa_v3/ipa_dp.c
+index 4136b92..49ef742 100644
+--- a/drivers/platform/msm/ipa/ipa_v3/ipa_dp.c
++++ b/drivers/platform/msm/ipa/ipa_v3/ipa_dp.c
+@@ -537,7 +537,7 @@ poll_tx:
+ 		/*if we got an EOT while we marked NAPI as complete*/
+ 		if (atomic_read(&sys->xmit_eot_cnt) > 0 &&
+ 		    !atomic_cmpxchg(&sys->in_napi_context, 0, 1)
+-		    && napi_schedule(napi_tx)) {
++		    && napi_schedule_prep(napi_tx)) {
+ 			goto poll_tx;
+ 		}
+ #endif
+@@ -1796,6 +1796,10 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ 							((rmnet_mem_config_query(IPA_ID) & DISABLE_STATIC_REDUCTION_F) ?
+ 							ipa3_ctx->ipa_gen_rx_cmn_page_pool_sz_factor :
+ 							(ipa3_ctx->ipa_gen_rx_cmn_page_pool_sz_factor - 1));
++#else
++					ep->sys->page_recycle_repl->capacity =
++							(ep->sys->rx_pool_sz + 1) *
++							ipa3_ctx->ipa_gen_rx_cmn_page_pool_sz_factor;
+ #endif
+ 					}
+ 				else if (sys_in->client == IPA_CLIENT_APPS_WAN_LOW_LAT_DATA_CONS)
+@@ -1847,6 +1851,9 @@ int ipa_setup_sys_pipe(struct ipa_sys_connect_params *sys_in, u32 *clnt_hdl)
+ 						sys_in->client,
+ 						atomic_read(&ipa3_ctx->ipa_temp_pool_capacity));
+ 				rmnet_mem_register_notifier(&ipa3_rmnet_mem_blk);
++#else
++				atomic_set(&ipa3_ctx->ipa_temp_pool_capacity,
++					ep->sys->repl->capacity / 2);
+ #endif
+ 			}
+ 			atomic_set(&ep->sys->repl->pending, 0);
+@@ -2930,9 +2937,10 @@ begin:
+ 		atomic_set(&sys->repl->tail_idx, next);
+ 		if ((sys->ep->client == IPA_CLIENT_APPS_WAN_CONS ||
+ 			sys->ep->client == IPA_CLIENT_APPS_WAN_COAL_CONS) &&
+-			((atomic_read(&sys->repl->tail_idx) -
+-			atomic_read(&sys->repl->head_idx)) % sys->repl->capacity) >
+-			atomic_read(&ipa3_ctx->ipa_temp_pool_capacity))
++			(((atomic_read(&sys->repl->tail_idx) -
++			atomic_read(&sys->repl->head_idx) + sys->repl->capacity) %
++			sys->repl->capacity) >
++			atomic_read(&ipa3_ctx->ipa_temp_pool_capacity)))
+ 			break;
+ 	}
+ 
+@@ -2963,7 +2971,7 @@ static inline void __trigger_repl_work(struct ipa3_sys_context *sys)
+ 
+ 	tail = atomic_read(&sys->repl->tail_idx);
+ 	head = atomic_read(&sys->repl->head_idx);
+-	avail = (tail - head) % sys->repl->capacity;
++	avail = (tail - head + sys->repl->capacity) % sys->repl->capacity;
+ 
+ 	thrshld = (sys->ep->client == IPA_CLIENT_APPS_WAN_CONS ||
+ 				sys->ep->client == IPA_CLIENT_APPS_WAN_COAL_CONS) &&
+@@ -6568,7 +6576,8 @@ static void ipa_gsi_irq_tx_notify_cb(struct gsi_chan_xfer_notify *notify)
+ 				napi_schedule(&tx_pkt->sys->napi_tx);
+ 			}
+ 		} else if (ipa_net_initialized && sys->napi_tx_enable) {
+-			if(!atomic_cmpxchg(&tx_pkt->sys->in_napi_context, 0, 1))
++			atomic_inc(&tx_pkt->sys->xmit_eot_cnt);
++			if (!atomic_cmpxchg(&tx_pkt->sys->in_napi_context, 0, 1))
+ 				napi_schedule(&tx_pkt->sys->napi_tx);
+ 		} else {
+ 			atomic_inc(&tx_pkt->sys->xmit_eot_cnt);
+@@ -7331,7 +7340,7 @@ start_poll:
+ 			goto start_poll;
+ #else
+ 		if (ret == -GSI_STATUS_PENDING_IRQ &&
+-				napi_schedule(ep->sys->napi_obj))
++				napi_schedule_prep(ep->sys->napi_obj))
+ 			goto start_poll;
+ #endif
+ 		IPA_ACTIVE_CLIENTS_DEC_EP_NO_BLOCK(ep->client);
+@@ -7440,7 +7449,7 @@ start_poll:
+ 			goto start_poll;
+ #else
+ 		if (ret == -GSI_STATUS_PENDING_IRQ &&
+-				napi_schedule(ep->sys->napi_obj))
++				napi_schedule_prep(ep->sys->napi_obj))
+ 			goto start_poll;
+ #endif
+ 		IPA_ACTIVE_CLIENTS_DEC_EP_NO_BLOCK(ep->client);
+@@ -7675,7 +7684,7 @@ start_poll:
+ 			goto start_poll;
+ #else
+ 		if (ret == -GSI_STATUS_PENDING_IRQ &&
+-				napi_schedule(napi_rx))
++				napi_schedule_prep(napi_rx))
+ 			goto start_poll;
+ #endif
+ 		IPA_ACTIVE_CLIENTS_DEC_EP_NO_BLOCK(sys->ep->client);
+diff --git a/drivers/platform/msm/ipa/ipa_v3/ipa_i.h b/drivers/platform/msm/ipa/ipa_v3/ipa_i.h
+index 1760021..d5cf5cb 100644
+--- a/drivers/platform/msm/ipa/ipa_v3/ipa_i.h
++++ b/drivers/platform/msm/ipa/ipa_v3/ipa_i.h
+@@ -3571,6 +3571,7 @@ int emulator_load_fws(
+ 	u32 transport_mem_base,
+ 	u32 transport_mem_size,
+ 	enum gsi_ver);
++void __ipa3_update_curr_poll_state(enum ipa_client_type client, int state);
+ int ipa3_rmnet_ctl_init(void);
+ int ipa3_setup_apps_low_lat_prod_pipe(bool rmnet_config,
+ 	struct rmnet_egress_param *egress_param);
+diff --git a/drivers/platform/msm/ipa/ipa_v3/ipa_utils.c b/drivers/platform/msm/ipa/ipa_v3/ipa_utils.c
+index c81766f..46fd85c 100644
+--- a/drivers/platform/msm/ipa/ipa_v3/ipa_utils.c
++++ b/drivers/platform/msm/ipa/ipa_v3/ipa_utils.c
+@@ -13017,9 +13017,32 @@ static int _ipa_suspend_resume_pipe(enum ipa_client_type client, bool suspend)
+ 		if (!ipa3_gsi_channel_is_quite(ep))
+ 			return -EAGAIN;
+ 	} else if (!atomic_read(&ep->sys->curr_polling_state)) {
+-		IPADBG("switch ch %ld to callback\n", ep->gsi_chan_hdl);
+-		gsi_config_channel_mode(ep->gsi_chan_hdl,
+-			GSI_CHAN_MODE_CALLBACK);
++		if (ep->sys && ep->sys->wq &&
++		    gsi_is_event_pending(ep->gsi_chan_hdl)) {
++			IPADBG("ch %ld pending events on resume, scheduling poll\n",
++				ep->gsi_chan_hdl);
++			if (atomic_cmpxchg(&ep->sys->curr_polling_state, 0, 1) == 0) {
++				__ipa3_update_curr_poll_state(ep->client, 1);
++				ipa3_inc_acquire_wakelock();
++				atomic_set(&ipa3_ctx->transport_pm.eot_activity, 1);
++				queue_work(ep->sys->wq, &ep->sys->work);
++			}
++		} else {
++			IPADBG("switch ch %ld to callback\n", ep->gsi_chan_hdl);
++			res = gsi_config_channel_mode(ep->gsi_chan_hdl,
++				GSI_CHAN_MODE_CALLBACK);
++			if (res == -GSI_STATUS_PENDING_IRQ &&
++			    ep->sys && ep->sys->wq) {
++				IPADBG("ch %ld pending irq on resume, scheduling poll\n",
++					ep->gsi_chan_hdl);
++				if (atomic_cmpxchg(&ep->sys->curr_polling_state, 0, 1) == 0) {
++					__ipa3_update_curr_poll_state(ep->client, 1);
++					ipa3_inc_acquire_wakelock();
++					atomic_set(&ipa3_ctx->transport_pm.eot_activity, 1);
++					queue_work(ep->sys->wq, &ep->sys->work);
++				}
++			}
++		}
+ 	}
+ 
+ 	return 0;
