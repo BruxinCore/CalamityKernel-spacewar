@@ -1,8 +1,7 @@
 diff --git a/icnss2/debug.c b/icnss2/debug.c
-index 596a26d..c5a6b43 100644
 --- a/icnss2/debug.c
 +++ b/icnss2/debug.c
-@@ -847,7 +847,7 @@ int icnss_debugfs_create(struct icnss_priv *priv)
+@@ -847,7 +847,7 @@
  
  		debugfs_create_file("fw_debug", 0600, root_dentry, priv,
  					&icnss_fw_debug_fops);
@@ -11,7 +10,7 @@ index 596a26d..c5a6b43 100644
  						&icnss_stats_fops);
  		debugfs_create_file("reg_read", 0600, root_dentry, priv,
  						&icnss_regread_fops);
-@@ -874,7 +874,7 @@ int icnss_debugfs_create(struct icnss_priv *priv)
+@@ -874,7 +874,7 @@
  
  	priv->root_dentry = root_dentry;
  
@@ -21,10 +20,9 @@ index 596a26d..c5a6b43 100644
  	return 0;
  }
 diff --git a/icnss2/main.c b/icnss2/main.c
-index 08183cb..8e2335c 100644
 --- a/icnss2/main.c
 +++ b/icnss2/main.c
-@@ -6437,8 +6437,7 @@ static inline void icnss_runtime_pm_deinit(struct icnss_priv *priv)
+@@ -6437,8 +6437,7 @@
  
  static inline bool icnss_use_nv_mac(struct icnss_priv *priv)
  {
@@ -34,33 +32,73 @@ index 08183cb..8e2335c 100644
  }
  
  static void rproc_restart_level_notifier(void *data, struct rproc *rproc)
-@@ -6942,9 +6941,11 @@ static int icnss_pm_suspend(struct device *dev)
- 			    !test_bit(ICNSS_MODE_ON, &priv->state))
- 				return 0;
+@@ -6926,6 +6925,9 @@
  
--			ret = icnss_send_smp2p(priv, ICNSS_POWER_SAVE_ENTER,
--					       ICNSS_SMP2P_OUT_POWER_SAVE);
--			icnss_pci_set_suspended(priv, 1);
-+			if (priv->device_id != WCN6750_DEVICE_ID) {
-+				ret = icnss_send_smp2p(priv, ICNSS_POWER_SAVE_ENTER,
-+						       ICNSS_SMP2P_OUT_POWER_SAVE);
-+				icnss_pci_set_suspended(priv, 1);
-+			}
- 		}
- 		priv->stats.pm_suspend++;
- 		set_bit(ICNSS_PM_SUSPEND, &priv->state);
-@@ -7089,9 +7090,11 @@ static int icnss_pm_runtime_suspend(struct device *dev)
- 		    !test_bit(ICNSS_MODE_ON, &priv->state))
- 			return 0;
+ 	icnss_pr_vdbg("PM Suspend, state: 0x%lx\n", priv->state);
  
--		ret = icnss_send_smp2p(priv, ICNSS_POWER_SAVE_ENTER,
--				       ICNSS_SMP2P_OUT_POWER_SAVE);
--		icnss_pci_set_suspended(priv, 1);
-+		if (priv->device_id != WCN6750_DEVICE_ID) {
-+			ret = icnss_send_smp2p(priv, ICNSS_POWER_SAVE_ENTER,
-+					       ICNSS_SMP2P_OUT_POWER_SAVE);
-+			icnss_pci_set_suspended(priv, 1);
-+		}
++	if (priv->device_id == WCN6750_DEVICE_ID)
++		return 0;
++
+ 	if (!priv->ops || !priv->ops->pm_suspend ||
+ 	    icnss_is_smp2p_valid(priv, ICNSS_SMP2P_OUT_POWER_SAVE) ||
+ 	    !test_bit(ICNSS_DRIVER_PROBED, &priv->state))
+@@ -6972,6 +6974,9 @@
+ 
+ 	icnss_pr_vdbg("PM resume, state: 0x%lx\n", priv->state);
+ 
++	if (priv->device_id == WCN6750_DEVICE_ID)
++		goto out;
++
+ 	if (!priv->ops || !priv->ops->pm_resume ||
+ 	    icnss_is_smp2p_valid(priv, ICNSS_SMP2P_OUT_POWER_SAVE) ||
+ 	    !test_bit(ICNSS_DRIVER_PROBED, &priv->state))
+@@ -7007,6 +7012,9 @@
+ 
+ 	icnss_pr_vdbg("PM suspend_noirq, state: 0x%lx\n", priv->state);
+ 
++	if (priv->device_id == WCN6750_DEVICE_ID)
++		goto out;
++
+ 	if (!priv->ops || !priv->ops->suspend_noirq ||
+ 	    !test_bit(ICNSS_DRIVER_PROBED, &priv->state))
+ 		goto out;
+@@ -7041,6 +7049,9 @@
+ 
+ 	icnss_pr_vdbg("PM resume_noirq, state: 0x%lx\n", priv->state);
+ 
++	if (priv->device_id == WCN6750_DEVICE_ID)
++		goto out;
++
+ 	if (!priv->ops || !priv->ops->resume_noirq ||
+ 	    !test_bit(ICNSS_DRIVER_PROBED, &priv->state))
+ 		goto out;
+@@ -7072,6 +7083,9 @@
+ 		goto out;
  	}
- out:
- 	return ret;
+ 
++	if (priv->device_id == WCN6750_DEVICE_ID)
++		goto out;
++
+ 	if (priv->magic != ICNSS_MAGIC) {
+ 		icnss_pr_err("Invalid drvdata for runtime suspend: dev %pK, data %pK, magic 0x%x\n",
+ 			     dev, priv, priv->magic);
+@@ -7112,6 +7126,9 @@
+ 		goto out;
+ 	}
+ 
++	if (priv->device_id == WCN6750_DEVICE_ID)
++		goto out;
++
+ 	if (priv->magic != ICNSS_MAGIC) {
+ 		icnss_pr_err("Invalid drvdata for runtime resume: dev %pK, data %pK, magic 0x%x\n",
+ 			     dev, priv, priv->magic);
+@@ -7144,6 +7161,9 @@
+ 		goto out;
+ 	}
+ 
++	if (priv->device_id == WCN6750_DEVICE_ID)
++		goto out;
++
+ 	icnss_pr_vdbg("Runtime idle\n");
+ 
+ 	pm_request_autosuspend(dev);
