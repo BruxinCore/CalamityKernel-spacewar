@@ -25,7 +25,7 @@ only the surgical bring-up diffs authored for Nothing Phone (1) (Spacewar / SM73
 Compiled cleanly against the `6.12.81-CALY-Daitaku-Stable` GKI `Module.symvers` (`0` bad CRCs)
 and shipped in `vendor_boot` ramdisk (see `caly-spacewar/packaging/anykernel3/modules.load`):
 - **Spectra Camera ISP** (`camera.ko` - Qualcomm / NothingOSS Lahaina camera-kernel)
-- **Iris2 HW Video Codec** (`msm_video.ko` - Qualcomm Lahaina video-driver, `UBSAN_SANITIZE=n`)
+- **Iris2 HW Video Codec** (`msm_video.ko` - Qualcomm Lahaina video-driver, `UBSAN_SANITIZE=n`) -> `video-msm-vidc-rbr-dma-buf-match.patch`
 - **NXP TFA98xx Stereo SmartPA** (`tfa98xx_dlkm.ko` + `tfa98xx.cnt`)
 - **QTI Flash LED** (`leds-qti-flash.ko`)
 - **SLIMbus & BT/FM** (`slimbus.ko`, `slim_qcom_ngd_ctrl.ko`, `bt_fm_slim.ko`, `btpower.ko`)
