@@ -24,6 +24,22 @@ ui_print " - Official source: https://github.com/BruxinCore/CalamityKernel-space
 
 dump_boot;
 write_boot;
+if [ -f "$AKHOME/caly_payload/susfs/susfs_guard_lkm.ko" ] && [ -d /data/adb ]; then
+  ui_print " - Installing CALY SuSFS v2.3.0 Guard LKM (auto-load at post-fs-data)...";
+  mkdir -p /data/adb/caly_susfs /data/adb/post-fs-data.d;
+  cp -f "$AKHOME/caly_payload/susfs/susfs_guard_lkm.ko" /data/adb/caly_susfs/susfs_guard_lkm.ko;
+  chmod 0644 /data/adb/caly_susfs/susfs_guard_lkm.ko;
+  cat <<'CALYSUSFS' > /data/adb/post-fs-data.d/00-caly-susfs.sh
+#!/system/bin/sh
+[ "$(uname -r)" = "6.12.119-CALY-Kitasan-Stable" ] || exit 0
+[ -x /data/adb/ksud ] || exit 0
+[ -f /data/adb/caly_susfs/susfs_guard_lkm.ko ] || exit 0
+[ -d /sys/module/susfs_guard_lkm ] && exit 0
+/data/adb/ksud insmod /data/adb/caly_susfs/susfs_guard_lkm.ko >/dev/null 2>&1
+CALYSUSFS
+  chmod 0755 /data/adb/post-fs-data.d/00-caly-susfs.sh;
+fi;
+
 rm -f "$AKHOME/Image";
 
 if [ -f "$AKHOME/caly_payload/dtbo.img" ]; then
