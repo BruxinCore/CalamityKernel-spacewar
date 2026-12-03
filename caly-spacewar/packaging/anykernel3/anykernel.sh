@@ -36,6 +36,7 @@ if [ -f "$AKHOME/caly_payload/susfs/susfs_guard_lkm.ko" ] && [ -d /data/adb ]; t
 [ -f /data/adb/caly_susfs/susfs_guard_lkm.ko ] || exit 0
 [ -d /sys/module/susfs_guard_lkm ] && exit 0
 /data/adb/ksud insmod /data/adb/caly_susfs/susfs_guard_lkm.ko >/dev/null 2>&1
+[ -x /data/adb/caly_susfs/apply_rules.sh ] && /data/adb/caly_susfs/apply_rules.sh >/dev/null 2>&1
 CALYSUSFS
   chmod 0755 /data/adb/post-fs-data.d/00-caly-susfs.sh;
 fi;
