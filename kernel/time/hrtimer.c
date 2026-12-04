@@ -2167,8 +2167,15 @@ long hrtimer_nanosleep(ktime_t rqtp, const enum hrtimer_mode mode,
 	struct hrtimer_sleeper t;
 	int ret = 0;
 
+	u64 delta_ns = current->timer_slack_ns;
+
+	if (rt_task(current) || task_nice(current) < 0)
+		delta_ns = 0;
+	else if (delta_ns && task_nice(current) > 0 && delta_ns < 250000ULL)
+		delta_ns = 250000ULL;
+
 	hrtimer_setup_sleeper_on_stack(&t, clockid, mode);
-	hrtimer_set_expires_range_ns(&t.timer, rqtp, current->timer_slack_ns);
+	hrtimer_set_expires_range_ns(&t.timer, rqtp, delta_ns);
 	ret = do_nanosleep(&t, mode);
 	if (ret != -ERESTART_RESTARTBLOCK)
 		goto out;
