@@ -93,17 +93,22 @@ EXPORT_SYMBOL_GPL(sysctl_sched_latency);
  *
  * (default SCHED_TUNABLESCALING_LOG = *(1+ilog(ncpus))
  */
+#ifdef CONFIG_SCHED_BORE
+unsigned int sysctl_sched_tunable_scaling = SCHED_TUNABLESCALING_NONE;
+#else
 unsigned int sysctl_sched_tunable_scaling = SCHED_TUNABLESCALING_LOG;
+#endif
 
-/*
- * Minimal preemption granularity for CPU-bound tasks:
- *
- * (default: 0.70 msec * (1 + ilog(ncpus)), units: nanoseconds)
- */
-
-unsigned int sysctl_sched_base_slice			= 700000ULL;
+#ifdef CONFIG_SCHED_BORE
+static const unsigned int nsecs_per_tick		= 1000000000ULL / HZ;
+unsigned int sysctl_sched_min_base_slice		= CONFIG_MIN_BASE_SLICE_NS;
+__read_mostly uint sysctl_sched_base_slice		= nsecs_per_tick;
 EXPORT_SYMBOL_GPL(sysctl_sched_base_slice);
-static unsigned int normalized_sysctl_sched_base_slice	= 700000ULL;
+#else
+unsigned int sysctl_sched_base_slice			= 2000000ULL;
+EXPORT_SYMBOL_GPL(sysctl_sched_base_slice);
+static unsigned int normalized_sysctl_sched_base_slice	= 2000000ULL;
+#endif
 
 /*
  * After fork, child runs first. If set to 0 (default) then
