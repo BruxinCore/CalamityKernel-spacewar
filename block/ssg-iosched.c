@@ -424,12 +424,12 @@ static void ssg_set_shallow_depth(struct ssg_data *ssg, struct blk_mq_tags *tags
 		max_t(unsigned int, ssg->max_tgroup_rqs / map_nr, 1);
 }
 
-static void ssg_depth_updated(struct blk_mq_hw_ctx *hctx)
+static void ssg_depth_updated(struct request_queue *q)
 {
-	struct request_queue *q = hctx->queue;
 	struct ssg_data *ssg = q->elevator->elevator_data;
-	struct blk_mq_tags *tags = hctx->sched_tags;
-	unsigned int depth = tags->bitmap_tags.sb.depth;
+	struct blk_mq_hw_ctx *hctx;
+	unsigned long i;
+	unsigned int depth = q->nr_requests;
 
 	ssg->congestion_threshold_rqs = depth * congestion_threshold / 100U;
 
@@ -439,11 +439,13 @@ static void ssg_depth_updated(struct blk_mq_hw_ctx *hctx)
 	if (ZERO_OR_NULL_PTR(ssg->rq_info))
 		ssg->rq_info = NULL;
 
-	ssg_set_shallow_depth(ssg, tags);
-	sbitmap_queue_min_shallow_depth(&tags->bitmap_tags,
-			ssg->async_write_shallow_depth);
-
-	ssg_blkcg_depth_updated(hctx);
+	queue_for_each_hw_ctx(q, hctx, i) {
+		if (!hctx->sched_tags)
+			continue;
+		ssg_set_shallow_depth(ssg, hctx->sched_tags);
+		ssg_blkcg_depth_updated(hctx);
+	}
+	blk_mq_set_min_shallow_depth(q, max_t(unsigned int, ssg->async_write_shallow_depth, 1));
 }
 
 static inline bool ssg_op_is_async_write(blk_opf_t op)
@@ -531,20 +533,13 @@ static void ssg_exit_queue(struct elevator_queue *e)
 /*
  * initialize elevator private data (ssg_data).
  */
-static int ssg_init_queue(struct request_queue *q, struct elevator_type *e)
+static int ssg_init_queue(struct request_queue *q, struct elevator_queue *eq)
 {
 	struct ssg_data *ssg;
-	struct elevator_queue *eq;
-
-	eq = elevator_alloc(q, e);
-	if (!eq)
-		return -ENOMEM;
 
 	ssg = kzalloc_node(sizeof(*ssg), GFP_KERNEL, q->node);
-	if (!ssg) {
-		kobject_put(&eq->kobj);
+	if (!ssg)
 		return -ENOMEM;
-	}
 	eq->elevator_data = ssg;
 
 	ssg->queue = q;
@@ -571,8 +566,6 @@ static int ssg_init_queue(struct request_queue *q, struct elevator_type *e)
 	INIT_LIST_HEAD(&ssg->dispatch);
 
 	ssg_blkcg_activate(q);
-
-	q->elevator = eq;
 
 	blk_sec_stats_account_init(q);
 	return 0;
