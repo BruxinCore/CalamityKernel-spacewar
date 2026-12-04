@@ -4,6 +4,9 @@
 #include <linux/sched/task.h>
 #include <linux/sched/signal.h>
 #include <linux/freezer.h>
+#ifdef CONFIG_SCHED_BORE
+#include <linux/sched/bore.h>
+#endif
 
 #include "futex.h"
 #include <trace/hooks/futex.h>
@@ -364,7 +367,13 @@ void futex_do_wait(struct futex_q *q, struct hrtimer_sleeper *timeout)
 		 */
 		if (!timeout || timeout->task) {
 			trace_android_vh_futex_sleep_start(current);
+#ifdef CONFIG_SCHED_BORE
+			current->bore.futex_waiting = true;
+#endif
 			schedule();
+#ifdef CONFIG_SCHED_BORE
+			current->bore.futex_waiting = false;
+#endif
 		}
 	}
 	__set_current_state(TASK_RUNNING);
