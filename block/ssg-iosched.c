@@ -541,6 +541,7 @@ static int ssg_init_queue(struct request_queue *q, struct elevator_queue *eq)
 	if (!ssg)
 		return -ENOMEM;
 	eq->elevator_data = ssg;
+	q->elevator = eq;
 
 	ssg->queue = q;
 	INIT_LIST_HEAD(&ssg->fifo_list[READ]);
