@@ -14,17 +14,23 @@
 #include <trace/hooks/dtask.h>
 
 /*
- * trace_android_vh_record_pcpu_rwsem_starttime  is called in
+ * trace_android_vh_pcpu_rwsem_lock_acquired(released) is called in
  * include/linux/percpu-rwsem.h by including include/hooks/dtask.h, which
- * will result to build-err. So we create
- * func:_trace_android_vh_record_pcpu_rwsem_starttime for percpu-rwsem.h to call.
+ * will result to build-err. So we create func:
+ * _trace_android_vh_pcpu_rwsem_lock_acquired(released)
+ * for percpu-rwsem.h to call.
  */
-void _trace_android_vh_record_pcpu_rwsem_starttime(struct percpu_rw_semaphore *sem,
-		unsigned long settime)
+void _trace_android_vh_pcpu_rwsem_lock_acquired(struct percpu_rw_semaphore *sem)
 {
-	trace_android_vh_record_pcpu_rwsem_starttime(sem, settime);
+	trace_android_vh_pcpu_rwsem_lock_acquired(sem);
 }
-EXPORT_SYMBOL_GPL(_trace_android_vh_record_pcpu_rwsem_starttime);
+EXPORT_SYMBOL_GPL(_trace_android_vh_pcpu_rwsem_lock_acquired);
+
+void _trace_android_vh_pcpu_rwsem_lock_released(struct percpu_rw_semaphore *sem)
+{
+	trace_android_vh_pcpu_rwsem_lock_released(sem);
+}
+EXPORT_SYMBOL_GPL(_trace_android_vh_pcpu_rwsem_lock_released);
 
 int __percpu_init_rwsem(struct percpu_rw_semaphore *sem,
 			const char *name, struct lock_class_key *key)
@@ -155,7 +161,8 @@ static int percpu_rwsem_wake_function(struct wait_queue_entry *wq_entry,
 	return !reader; /* wake (readers until) 1 writer */
 }
 
-static void percpu_rwsem_wait(struct percpu_rw_semaphore *sem, bool reader)
+static void percpu_rwsem_wait(struct percpu_rw_semaphore *sem, bool reader,
+			      bool freeze)
 {
 	DEFINE_WAIT_FUNC(wq_entry, percpu_rwsem_wake_function);
 	bool wait;
@@ -174,7 +181,8 @@ static void percpu_rwsem_wait(struct percpu_rw_semaphore *sem, bool reader)
 	spin_unlock_irq(&sem->waiters.lock);
 
 	while (wait) {
-		set_current_state(TASK_UNINTERRUPTIBLE);
+		set_current_state(TASK_UNINTERRUPTIBLE |
+				  (freeze ? TASK_FREEZABLE : 0));
 		if (!smp_load_acquire(&wq_entry.private))
 			break;
 		schedule();
@@ -182,7 +190,8 @@ static void percpu_rwsem_wait(struct percpu_rw_semaphore *sem, bool reader)
 	__set_current_state(TASK_RUNNING);
 }
 
-bool __sched __percpu_down_read(struct percpu_rw_semaphore *sem, bool try)
+bool __sched __percpu_down_read(struct percpu_rw_semaphore *sem, bool try,
+				bool freeze)
 {
 	bool ret = false;
 
@@ -198,7 +207,7 @@ bool __sched __percpu_down_read(struct percpu_rw_semaphore *sem, bool try)
 
 	trace_contention_begin(sem, LCB_F_PERCPU | LCB_F_READ);
 	preempt_enable();
-	percpu_rwsem_wait(sem, /* .reader = */ true);
+	percpu_rwsem_wait(sem, /* .reader = */ true, freeze);
 	preempt_disable();
 	trace_contention_end(sem, 0);
 
@@ -208,7 +217,7 @@ EXPORT_SYMBOL_GPL(__percpu_down_read);
 
 #define per_cpu_sum(var)						\
 ({									\
-	typeof(var) __sum = 0;						\
+	TYPEOF_UNQUAL(var) __sum = 0;					\
 	int cpu;							\
 	compiletime_assert_atomic_type(__sum);				\
 	for_each_possible_cpu(cpu)					\
@@ -262,7 +271,7 @@ void __sched percpu_down_write(struct percpu_rw_semaphore *sem)
 	 */
 	if (!__percpu_down_write_trylock(sem)) {
 		trace_contention_begin(sem, LCB_F_PERCPU | LCB_F_WRITE);
-		percpu_rwsem_wait(sem, /* .reader = */ false);
+		percpu_rwsem_wait(sem, /* .reader = */ false, false);
 		contended = true;
 	}
 
@@ -280,7 +289,7 @@ void __sched percpu_down_write(struct percpu_rw_semaphore *sem)
 		rcuwait_wait_event(&sem->writer, readers_active_check(sem), TASK_UNINTERRUPTIBLE);
 	if (contended)
 		trace_contention_end(sem, 0);
-	trace_android_vh_record_pcpu_rwsem_starttime(sem, jiffies);
+	trace_android_vh_pcpu_rwsem_lock_acquired(sem);
 }
 EXPORT_SYMBOL_GPL(percpu_down_write);
 
@@ -313,6 +322,6 @@ void percpu_up_write(struct percpu_rw_semaphore *sem)
 	 * exclusive write lock because its counting.
 	 */
 	rcu_sync_exit(&sem->rss);
-	trace_android_vh_record_pcpu_rwsem_starttime(sem, 0);
+	trace_android_vh_pcpu_rwsem_lock_released(sem);
 }
 EXPORT_SYMBOL_GPL(percpu_up_write);

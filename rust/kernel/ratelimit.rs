@@ -83,8 +83,7 @@ impl Ratelimit {
                 lock: kernel::sync::lock::spinlock::raw_spin_lock_unlocked(name),
                 interval,
                 burst,
-                // SAFETY: All zeros is valid for the remaining fields of `struct ratelimit_state`.
-                ..unsafe { core::mem::zeroed() }
+                ..pin_init::zeroed()
             }),
         }
     }

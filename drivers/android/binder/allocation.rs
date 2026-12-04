@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 
-// Copyright (C) 2024 Google LLC.
+// Copyright (C) 2025 Google LLC.
 
 use core::mem::{size_of, size_of_val, MaybeUninit};
 use core::ops::Range;
@@ -9,8 +9,8 @@ use kernel::{
     bindings,
     fs::file::{File, FileDescriptorReservation},
     prelude::*,
-    sync::Arc,
-    types::{ARef, AsBytes, FromBytes},
+    sync::{aref::ARef, Arc},
+    transmute::{AsBytes, FromBytes},
     uaccess::UserSliceReader,
     uapi,
 };
@@ -250,6 +250,8 @@ impl Drop for Allocation {
             return;
         }
 
+        crate::trace::trace_transaction_failed_buffer_release(self.debug_id);
+
         if let Some(mut info) = self.allocation_info.take() {
             if let Some(oneway_node) = info.oneway_node.as_ref() {
                 oneway_node.pending_oneway_finished();
@@ -322,12 +324,6 @@ impl core::ops::Deref for NewAllocation {
 impl core::ops::DerefMut for NewAllocation {
     fn deref_mut(&mut self) -> &mut Allocation {
         &mut self.0
-    }
-}
-
-impl Drop for NewAllocation {
-    fn drop(&mut self) {
-        crate::trace::trace_transaction_failed_buffer_release(self.debug_id);
     }
 }
 

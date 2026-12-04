@@ -361,9 +361,9 @@ static int sunxi_ir_probe(struct platform_device *pdev)
 	return 0;
 
 exit_unregister_dev:
-	/* ANDROID: rc_unregister_device() also frees ir->rc in this tree */
 	rc_unregister_device(ir->rc);
-	return ret;
+	/* ANDROID: rc_unregister_device() has freed it */
+	ir->rc = NULL;
 
 exit_free_dev:
 	rc_free_device(ir->rc);
@@ -418,7 +418,7 @@ MODULE_DEVICE_TABLE(of, sunxi_ir_match);
 
 static struct platform_driver sunxi_ir_driver = {
 	.probe          = sunxi_ir_probe,
-	.remove_new     = sunxi_ir_remove,
+	.remove         = sunxi_ir_remove,
 	.shutdown       = sunxi_ir_shutdown,
 	.driver = {
 		.name = SUNXI_IR_DEV,

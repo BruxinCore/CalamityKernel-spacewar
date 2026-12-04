@@ -41,7 +41,8 @@
 #include <asm/exception.h>
 
 #include "irq-gic-common.h"
-#include "irq-msi-lib.h"
+#include "irq-gic-its-msi-parent.h"
+#include <linux/irqchip/irq-msi-lib.h>
 
 #define ITS_FLAGS_CMDQ_NEEDS_FLUSHING		(1ULL << 0)
 #define ITS_FLAGS_WORKAROUND_CAVIUM_22375	(1ULL << 1)
@@ -75,6 +76,19 @@ static struct its_node *find_4_1_its(void);
 struct its_collection {
 	u64			target_address;
 	u16			col_id;
+};
+
+/*
+ * The ITS_BASER structure - contains memory information, cached
+ * value of BASER register configuration and ITS page size.
+ */
+struct its_baser {
+	void		*base;
+	u64		val;
+	u32		order;
+	u32		psz;
+	/* Inherited from a sibling ITS, not freed here */
+	bool		shared;
 };
 
 struct its_device;
@@ -114,9 +128,13 @@ struct its_node {
 	int			vlpi_redist_offset;
 };
 
+static DEFINE_PER_CPU(struct its_node *, local_4_1_its);
+
 #define is_v4(its)		(!!((its)->typer & GITS_TYPER_VLPIS))
 #define is_v4_1(its)		(!!((its)->typer & GITS_TYPER_VMAPP))
 #define device_ids(its)		(FIELD_GET(GITS_TYPER_DEVBITS, (its)->typer) + 1)
+
+#define ITS_ITT_ALIGN		SZ_256
 
 /* The maximum number of VPEID bits supported by VLPI commands */
 #define ITS_MAX_VPEID_BITS						\
@@ -192,13 +210,15 @@ static DEFINE_IDA(its_vpeid_ida);
 #define gic_data_rdist_rd_base()	(gic_data_rdist()->rd_base)
 #define gic_data_rdist_vlpi_base()	(gic_data_rdist_rd_base() + SZ_128K)
 
+static gfp_t gfp_flags_quirk;
+
 static struct page *its_alloc_pages_node(int node, gfp_t gfp,
 					 unsigned int order)
 {
 	struct page *page;
 	int ret = 0;
 
-	page = alloc_pages_node(node, gfp, order);
+	page = alloc_pages_node(node, gfp | gfp_flags_quirk, order);
 
 	if (!page)
 		return NULL;
@@ -505,6 +525,16 @@ struct its_cmd_desc {
 			bool group;
 			bool clear;
 		} its_vsgi_cmd;
+	};
+};
+
+/*
+ * The ITS command block, which is what the ITS actually parses.
+ */
+struct its_cmd_block {
+	union {
+		u64	raw_cmd[4];
+		__le64	raw_cmd_le[4];
 	};
 };
 
@@ -1786,17 +1816,10 @@ static u64 its_irq_get_msi_base(struct its_device *its_dev)
 static void its_irq_compose_msi_msg(struct irq_data *d, struct msi_msg *msg)
 {
 	struct its_device *its_dev = irq_data_get_irq_chip_data(d);
-	struct its_node *its;
-	u64 addr;
 
-	its = its_dev->its;
-	addr = its->get_msi_base(its_dev);
-
-	msg->address_lo		= lower_32_bits(addr);
-	msg->address_hi		= upper_32_bits(addr);
-	msg->data		= its_get_event_id(d);
-
-	iommu_dma_compose_msi_msg(irq_data_get_msi_desc(d), msg);
+	msg->data = its_get_event_id(d);
+	msi_msg_set_addr(irq_data_get_msi_desc(d), msg,
+			 its_dev->its->get_msi_base(its_dev));
 }
 
 static int its_irq_set_irqchip_state(struct irq_data *d,
@@ -2763,6 +2786,7 @@ static u64 inherit_vpe_l1_table_from_its(void)
 		}
 		val |= FIELD_PREP(GICR_VPROPBASER_4_1_SIZE, GITS_BASER_NR_PAGES(baser) - 1);
 
+		*this_cpu_ptr(&local_4_1_its) = its;
 		return val;
 	}
 
@@ -2800,6 +2824,7 @@ static u64 inherit_vpe_l1_table_from_rd(cpumask_t **mask)
 		gic_data_rdist()->vpe_l1_base = gic_data_rdist_cpu(cpu)->vpe_l1_base;
 		*mask = gic_data_rdist_cpu(cpu)->vpe_table_mask;
 
+		*this_cpu_ptr(&local_4_1_its) = *per_cpu_ptr(&local_4_1_its, cpu);
 		return val;
 	}
 
@@ -3472,7 +3497,6 @@ static struct its_device *its_create_device(struct its_node *its, u32 dev_id,
 	nr_ites = max(2, nvecs);
 	sz = nr_ites * (FIELD_GET(GITS_TYPER_ITT_ENTRY_SIZE, its->typer) + 1);
 	sz = max(sz, ITS_ITT_ALIGN);
-	sz = PAGE_ALIGN(sz);
 
 	itt = itt_alloc_pool(its->numa_node, sz);
 
@@ -3608,8 +3632,33 @@ out:
 	return err;
 }
 
+static void its_msi_teardown(struct irq_domain *domain, msi_alloc_info_t *info)
+{
+	struct its_device *its_dev = info->scratchpad[0].ptr;
+
+	guard(mutex)(&its_dev->its->dev_alloc_lock);
+
+	/* If the device is shared, keep everything around */
+	if (its_dev->shared)
+		return;
+
+	/* LPIs should have been already unmapped at this stage */
+	if (WARN_ON_ONCE(!bitmap_empty(its_dev->event_map.lpi_map,
+				       its_dev->event_map.nr_lpis)))
+		return;
+
+	its_lpi_free(its_dev->event_map.lpi_map,
+		     its_dev->event_map.lpi_base,
+		     its_dev->event_map.nr_lpis);
+
+	/* Unmap device/itt, and get rid of the tracking */
+	its_send_mapd(its_dev, 0);
+	its_free_device(its_dev);
+}
+
 static struct msi_domain_ops its_msi_domain_ops = {
 	.msi_prepare	= its_msi_prepare,
+	.msi_teardown	= its_msi_teardown,
 };
 
 static int its_irq_gic_domain_alloc(struct irq_domain *domain,
@@ -3710,7 +3759,6 @@ static void its_irq_domain_free(struct irq_domain *domain, unsigned int virq,
 {
 	struct irq_data *d = irq_domain_get_irq_data(domain, virq);
 	struct its_device *its_dev = irq_data_get_irq_chip_data(d);
-	struct its_node *its = its_dev->its;
 	int i;
 
 	bitmap_release_region(its_dev->event_map.lpi_map,
@@ -3723,26 +3771,6 @@ static void its_irq_domain_free(struct irq_domain *domain, unsigned int virq,
 		/* Nuke the entry in the domain */
 		irq_domain_reset_irq_data(data);
 	}
-
-	mutex_lock(&its->dev_alloc_lock);
-
-	/*
-	 * If all interrupts have been freed, start mopping the
-	 * floor. This is conditioned on the device not being shared.
-	 */
-	if (!its_dev->shared &&
-	    bitmap_empty(its_dev->event_map.lpi_map,
-			 its_dev->event_map.nr_lpis)) {
-		its_lpi_free(its_dev->event_map.lpi_map,
-			     its_dev->event_map.lpi_base,
-			     its_dev->event_map.nr_lpis);
-
-		/* Unmap device/itt */
-		its_send_mapd(its_dev, 0);
-		its_free_device(its_dev);
-	}
-
-	mutex_unlock(&its->dev_alloc_lock);
 
 	irq_domain_free_irqs_parent(domain, virq, nr_irqs);
 }
@@ -4168,7 +4196,7 @@ static struct irq_chip its_vpe_irq_chip = {
 
 static struct its_node *find_4_1_its(void)
 {
-	static struct its_node *its = NULL;
+	struct its_node *its = *this_cpu_ptr(&local_4_1_its);
 
 	if (!its) {
 		list_for_each_entry(its, &its_nodes, entry) {
@@ -4880,6 +4908,17 @@ static bool __maybe_unused its_enable_quirk_hip09_162100801(void *data)
 	return true;
 }
 
+static bool __maybe_unused its_enable_rk3568002(void *data)
+{
+	if (!of_machine_is_compatible("rockchip,rk3566") &&
+	    !of_machine_is_compatible("rockchip,rk3568"))
+		return false;
+
+	gfp_flags_quirk |= GFP_DMA32;
+
+	return true;
+}
+
 static const struct gic_quirk its_quirks[] = {
 #ifdef CONFIG_CAVIUM_ERRATUM_22375
 	{
@@ -4947,6 +4986,14 @@ static const struct gic_quirk its_quirks[] = {
 		.property = "dma-noncoherent",
 		.init   = its_set_non_coherent,
 	},
+#ifdef CONFIG_ROCKCHIP_ERRATUM_3568002
+	{
+		.desc   = "ITS: Rockchip erratum RK3568002",
+		.iidr   = 0x0201743b,
+		.mask   = 0xffffffff,
+		.init   = its_enable_rk3568002,
+	},
+#endif
 	{
 	}
 };
@@ -5099,7 +5146,12 @@ out_unmap:
 
 static int its_init_domain(struct its_node *its)
 {
-	struct irq_domain *inner_domain;
+	struct irq_domain_info dom_info = {
+		.fwnode		= its->fwnode_handle,
+		.ops		= &its_domain_ops,
+		.domain_flags	= its->msi_domain_flags,
+		.parent		= its_parent,
+	};
 	struct msi_domain_info *info;
 
 	info = kzalloc(sizeof(*info), GFP_KERNEL);
@@ -5108,21 +5160,12 @@ static int its_init_domain(struct its_node *its)
 
 	info->ops = &its_msi_domain_ops;
 	info->data = its;
+	dom_info.host_data = info;
 
-	inner_domain = irq_domain_create_hierarchy(its_parent,
-						   its->msi_domain_flags, 0,
-						   its->fwnode_handle, &its_domain_ops,
-						   info);
-	if (!inner_domain) {
+	if (!msi_create_parent_irq_domain(&dom_info, &gic_v3_its_msi_parent_ops)) {
 		kfree(info);
 		return -ENOMEM;
 	}
-
-	irq_domain_update_bus_token(inner_domain, DOMAIN_BUS_NEXUS);
-
-	inner_domain->msi_parent_ops = &gic_v3_its_msi_parent_ops;
-	inner_domain->flags |= IRQ_DOMAIN_FLAG_MSI_PARENT;
-
 	return 0;
 }
 
@@ -5201,147 +5244,6 @@ static int __init its_compute_its_list_map(struct its_node *its)
 
 	return its_number;
 }
-
-static void its_free_shadow_tables(struct its_shadow_tables *shadow)
-{
-	int i;
-
-	if (shadow->cmd_shadow)
-		its_free_pages(shadow->cmd_shadow, get_order(ITS_CMD_QUEUE_SZ));
-
-	for (i = 0; i < GITS_BASER_NR_REGS; i++) {
-		if (!shadow->tables[i].shadow)
-			continue;
-
-		its_free_pages(shadow->tables[i].shadow, shadow->tables[i].order);
-	}
-
-	its_free_pages(shadow, 0);
-}
-
-static struct its_shadow_tables *its_get_shadow_tables(struct its_node *its)
-{
-	void *page;
-	struct its_shadow_tables *shadow;
-	int i;
-
-	page = its_alloc_pages_node(its->numa_node, GFP_ATOMIC | __GFP_ZERO, 0);
-	if (!page)
-		return NULL;
-
-	shadow = (void *)page_address(page);
-	page = its_alloc_pages_node(its->numa_node,
-				    GFP_ATOMIC | __GFP_ZERO,
-				    get_order(ITS_CMD_QUEUE_SZ));
-	if (!page)
-		goto err_alloc_shadow;
-
-	shadow->cmd_shadow = page_address(page);
-	shadow->cmdq_len = ITS_CMD_QUEUE_SZ;
-	shadow->cmd_original = its->cmd_base;
-	shadow->cmd_write = its->cmd_write;
-
-	memcpy(shadow->tables, its->tables, sizeof(struct its_baser) * GITS_BASER_NR_REGS);
-
-	for (i = 0; i < GITS_BASER_NR_REGS; i++) {
-		if (!(shadow->tables[i].val & GITS_BASER_VALID))
-			continue;
-
-		if (!(shadow->tables[i].val & GITS_BASER_INDIRECT))
-			continue;
-
-		page = its_alloc_pages_node(its->numa_node,
-					    GFP_ATOMIC | __GFP_ZERO,
-					    shadow->tables[i].order);
-		if (!page)
-			goto err_alloc_shadow;
-
-		shadow->tables[i].shadow = page_address(page);
-
-		memcpy(shadow->tables[i].shadow, shadow->tables[i].base,
-		       PAGE_ORDER_TO_SIZE(shadow->tables[i].order));
-	}
-
-	return shadow;
-
-err_alloc_shadow:
-	its_free_shadow_tables(shadow);
-	return NULL;
-}
-
-void its_start_deprivilege(unsigned long *flags)
-{
-	struct its_node *its;
-
-	if (WARN_ON(!flags))
-		return;
-
-	raw_spin_lock_irqsave(&its_lock, *flags);
-
-	list_for_each_entry(its, &its_nodes, entry)
-		raw_spin_lock(&its->lock);
-}
-EXPORT_SYMBOL_GPL(its_start_deprivilege);
-
-static int its_switch_to_shadow_locked(struct its_node *its, its_init_emulate init_emulate_cb)
-{
-	struct its_shadow_tables *hyp_shadow, shadow;
-	int i, ret;
-	u64 baser_phys;
-
-	hyp_shadow = its_get_shadow_tables(its);
-	if (!hyp_shadow)
-		return -ENOMEM;
-
-	memcpy(&shadow, hyp_shadow, sizeof(shadow));
-	ret = init_emulate_cb(its->phys_base, hyp_shadow);
-	if (ret) {
-		its_free_shadow_tables(hyp_shadow);
-		return ret;
-	}
-
-	/* Switch the driver command queue to use the shadow and save the original */
-	its->cmd_write = (its->cmd_write - its->cmd_base) +
-		(struct its_cmd_block *)shadow.cmd_shadow;
-	its->cmd_base = shadow.cmd_shadow;
-
-	/* Replaces the first level of the indirect tables with shadow tables */
-	for (i = 0; i < GITS_BASER_NR_REGS; i++) {
-		if (!shadow.tables[i].shadow)
-			continue;
-
-		baser_phys = virt_to_phys(shadow.tables[i].shadow);
-		if (IS_ENABLED(CONFIG_ARM64_64K_PAGES) && (baser_phys >> 48))
-			baser_phys = GITS_BASER_PHYS_52_to_48(baser_phys);
-
-		its->tables[i].val &= ~GENMASK(47, 12);
-		its->tables[i].val |= baser_phys;
-		its->tables[i].base = shadow.tables[i].shadow;
-	}
-
-	return 0;
-}
-
-int its_end_deprivilege(int ret_pkvm_finalize, unsigned long *flags, its_init_emulate cb)
-{
-	struct its_node *its;
-	int ret = 0;
-
-	if (WARN_ON(!flags || !cb))
-		ret = -EINVAL;
-
-	list_for_each_entry(its, &its_nodes, entry) {
-		if (!ret_pkvm_finalize && !ret)
-			ret = its_switch_to_shadow_locked(its, cb);
-
-		raw_spin_unlock(&its->lock);
-	}
-
-	raw_spin_unlock_irqrestore(&its_lock, *flags);
-
-	return ret;
-}
-EXPORT_SYMBOL_GPL(its_end_deprivilege);
 
 static int __init its_probe_one(struct its_node *its)
 {
@@ -5644,7 +5546,7 @@ static struct its_node __init *its_node_init(struct resource *res,
 	its->base = its_base;
 	its->phys_base = res->start;
 	its->get_msi_base = its_irq_get_msi_base;
-	its->msi_domain_flags = IRQ_DOMAIN_FLAG_ISOLATED_MSI;
+	its->msi_domain_flags = IRQ_DOMAIN_FLAG_ISOLATED_MSI | IRQ_DOMAIN_FLAG_MSI_IMMUTABLE;
 
 	its->numa_node = numa_node;
 	its->fwnode_handle = handle;

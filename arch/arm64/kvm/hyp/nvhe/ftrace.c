@@ -8,7 +8,7 @@
 #include <nvhe/mm.h>
 
 #include <asm/kvm_mmu.h>
-#include <asm/patching.h>
+#include <asm/text-patching.h>
 
 #include <asm/kvm_hypevents.h>
 
@@ -87,6 +87,11 @@ static __always_inline struct hyp_ftrace_stack_frame *hyp_ftrace_func_pop(void)
 
 	return &stack->frames[stack->idx--];
 }
+
+/* missing-prototypes called in .S file */
+unsigned long __hyp_ftrace_trace(unsigned long ip, unsigned long parent,
+				 unsigned long offset_idx);
+unsigned long __hyp_ftrace_ret_trace(void);
 
 unsigned long __hyp_ftrace_trace(unsigned long ip, unsigned long parent,
 				 unsigned long offset_idx)
@@ -256,7 +261,7 @@ end:
 	return ret;
 }
 
-phys_addr_t __get_phys(unsigned long addr)
+static phys_addr_t __get_phys(unsigned long addr)
 {
 	if (addr >= (unsigned long)__hyp_text_start && addr < (unsigned long)__hyp_text_end)
 		return __hyp_pa(addr);

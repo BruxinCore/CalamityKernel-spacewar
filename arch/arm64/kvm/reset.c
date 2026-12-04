@@ -159,16 +159,16 @@ void kvm_arm_vcpu_destroy(struct kvm_vcpu *vcpu)
 
 	kvm_unshare_hyp(vcpu, vcpu + 1);
 
-	if (sve_state) {
+	/* sve_allocate within the hypervisor when protected */
+	if (sve_state && !WARN_ON_ONCE(kvm_vm_is_protected(vcpu->kvm))) {
 		size_t reg_sz = PAGE_ALIGN(vcpu_sve_state_size(vcpu));
-
-		/* sve_allocate within the hypervisor when protected */
-		BUG_ON(kvm_vm_is_protected(vcpu->kvm));
 
 		kvm_unshare_hyp(sve_state, sve_state + reg_sz);
 		free_pages_exact(sve_state, reg_sz);
 	}
 
+	free_page((unsigned long)vcpu->arch.ctxt.vncr_array);
+	kfree(vcpu->arch.vncr_tlb);
 	kfree(vcpu->arch.ccsidr);
 }
 
@@ -205,9 +205,6 @@ void kvm_reset_vcpu(struct kvm_vcpu *vcpu)
 	reset_state = vcpu->arch.reset_state;
 	vcpu->arch.reset_state.reset = false;
 	spin_unlock(&vcpu->arch.mp_state_lock);
-
-	/* Reset PMU outside of the non-preemptible section */
-	kvm_pmu_vcpu_reset(vcpu);
 
 	preempt_disable();
 	loaded = (vcpu->cpu != -1);

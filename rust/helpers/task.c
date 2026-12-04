@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0
 
-#include <linux/export.h>
+#include <linux/kernel.h>
 #include <linux/sched/task.h>
+
+__rust_helper void rust_helper_might_resched(void)
+{
+	might_resched();
+}
 
 __rust_helper struct task_struct *rust_helper_get_current(void)
 {
@@ -56,7 +61,6 @@ __rust_helper pid_t rust_helper_task_tgid_nr_ns(struct task_struct *tsk,
 	return task_tgid_nr_ns(tsk, ns);
 }
 
-__rust_helper
 unsigned long rust_helper_task_rlimit(const struct task_struct *task,
 				      unsigned int limit)
 {

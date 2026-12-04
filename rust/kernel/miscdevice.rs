@@ -12,16 +12,17 @@ use crate::{
     bindings, container_of,
     device::Device,
     error::{to_result, Error, Result, VTABLE_DEFAULT_ERROR},
-    ffi::{c_int, c_long, c_uint, c_ulong, c_void},
+    ffi::{c_int, c_long, c_uint, c_ulong},
     fs::file::Offset,
-    fs::{File, LocalFile},
+    fs::{File, Kiocb, LocalFile},
+    iov::{IovIterDest, IovIterSource},
     mm::virt::VmaNew,
     prelude::*,
     seq_file::SeqFile,
-    str::CStr,
-    types::{AsBytes, ForeignOwnable, Opaque},
+    sync::poll::PollTable,
+    types::{ForeignOwnable, Opaque},
 };
-use core::{marker::PhantomData, mem::MaybeUninit, ops::Deref, pin::Pin, ptr::NonNull};
+use core::{marker::PhantomData, mem::MaybeUninit, ops::Deref, pin::Pin};
 
 /// Options for creating a misc device.
 #[derive(Copy, Clone)]
@@ -35,8 +36,8 @@ impl MiscDeviceOptions {
     pub const fn into_raw<T: MiscDevice>(self) -> bindings::miscdevice {
         // SAFETY: All zeros is valid for this C type.
         let mut result: bindings::miscdevice = unsafe { MaybeUninit::zeroed().assume_init() };
-        result.minor = bindings::MISC_DYNAMIC_MINOR as _;
-        result.name = self.name.as_char_ptr();
+        result.minor = bindings::MISC_DYNAMIC_MINOR as ffi::c_int;
+        result.name = crate::str::as_char_ptr_in_const_context(self.name);
         result.fops = MiscdeviceVTable::<T>::build();
         result
     }
@@ -108,7 +109,7 @@ impl<T: MiscDevice> MiscDeviceRegistration<T> {
         // function tells the borrow-checker that the `&Device` reference must not outlive the
         // `&MiscDeviceRegistration<T>` used to obtain it, so the last use of the reference must be
         // before the underlying `struct miscdevice` is destroyed.
-        unsafe { Device::as_ref((*self.as_raw()).this_device) }
+        unsafe { Device::from_raw((*self.as_raw()).this_device) }
     }
 }
 
@@ -161,7 +162,7 @@ pub trait MiscDevice: Sized + Sync + 'static {
         _file: &File,
         _vma: &VmaNew,
     ) -> Result {
-        kernel::build_error(VTABLE_DEFAULT_ERROR)
+        build_error!(VTABLE_DEFAULT_ERROR)
     }
 
     /// Seeks this miscdevice.
@@ -171,17 +172,17 @@ pub trait MiscDevice: Sized + Sync + 'static {
         _offset: Offset,
         _whence: c_int,
     ) -> Result<Offset> {
-        kernel::build_error(VTABLE_DEFAULT_ERROR)
+        build_error!(VTABLE_DEFAULT_ERROR)
     }
 
     /// Read from this miscdevice.
-    fn read_iter(_kiocb: Kiocb<'_, Self::File>, _iov: &mut IovIter) -> Result<usize> {
-        kernel::build_error(VTABLE_DEFAULT_ERROR)
+    fn read_iter(_kiocb: Kiocb<'_, Self::File>, _iov: &mut IovIterDest<'_>) -> Result<usize> {
+        build_error!(VTABLE_DEFAULT_ERROR)
     }
 
     /// Write to this miscdevice.
-    fn write_iter(_kiocb: Kiocb<'_, Self::File>, _iov: &mut IovIter) -> Result<usize> {
-        kernel::build_error(VTABLE_DEFAULT_ERROR)
+    fn write_iter(_kiocb: Kiocb<'_, Self::File>, _iov: &mut IovIterSource<'_>) -> Result<usize> {
+        build_error!(VTABLE_DEFAULT_ERROR)
     }
 
     /// Handler for ioctls.
@@ -195,7 +196,7 @@ pub trait MiscDevice: Sized + Sync + 'static {
         _cmd: u32,
         _arg: usize,
     ) -> Result<isize> {
-        kernel::build_error!(VTABLE_DEFAULT_ERROR)
+        build_error!(VTABLE_DEFAULT_ERROR)
     }
 
     /// Handler for ioctls.
@@ -212,7 +213,7 @@ pub trait MiscDevice: Sized + Sync + 'static {
         _cmd: u32,
         _arg: usize,
     ) -> Result<isize> {
-        kernel::build_error!(VTABLE_DEFAULT_ERROR)
+        build_error!(VTABLE_DEFAULT_ERROR)
     }
 
     /// Show info for this fd.
@@ -221,76 +222,16 @@ pub trait MiscDevice: Sized + Sync + 'static {
         _m: &SeqFile,
         _file: &File,
     ) {
-        kernel::build_error!(VTABLE_DEFAULT_ERROR)
-    }
-}
-
-/// Wrapper for the kernel's `struct kiocb`.
-///
-/// The type `T` represents the private data of the file.
-pub struct Kiocb<'a, T> {
-    inner: NonNull<bindings::kiocb>,
-    _phantom: PhantomData<&'a T>,
-}
-
-impl<'a, T: ForeignOwnable> Kiocb<'a, T> {
-    /// Get the private data in this kiocb.
-    pub fn private_data(&self) -> <T as ForeignOwnable>::Borrowed<'a> {
-        // SAFETY: The `kiocb` lets us access the private data.
-        let private = unsafe { (*(*self.inner.as_ptr()).ki_filp).private_data };
-        // SAFETY: The kiocb has shared access to the private data.
-        unsafe { <T as ForeignOwnable>::borrow(private) }
+        build_error!(VTABLE_DEFAULT_ERROR)
     }
 
-    /// Gets the current value of `ki_pos`.
-    pub fn ki_pos(&self) -> Offset {
-        // SAFETY: The `kiocb` can access `ki_pos`.
-        unsafe { (*self.inner.as_ptr()).ki_pos }
-    }
-
-    /// Gets a mutable reference to the `ki_pos` field.
-    pub fn ki_pos_mut(&mut self) -> &mut Offset {
-        // SAFETY: The `kiocb` can access `ki_pos`.
-        unsafe { &mut (*self.inner.as_ptr()).ki_pos }
-    }
-}
-
-/// Wrapper for the kernel's `struct iov_iter`.
-pub struct IovIter {
-    inner: Opaque<bindings::iov_iter>,
-}
-
-impl IovIter {
-    /// Gets a raw pointer to the contents.
-    pub fn as_raw(&self) -> *mut bindings::iov_iter {
-        self.inner.get()
-    }
-
-    /// Copy bytes from this iterator.
-    pub fn copy_from_iter(&mut self, buf: &mut [u8]) -> usize {
-        // SAFETY: The local variable `out` is valid for writing `size_of::<T>()` bytes.
-        unsafe {
-            bindings::_copy_from_iter(
-                buf.as_mut_ptr().cast::<c_void>(),
-                buf.len(),
-                self.inner.get(),
-            )
-        }
-    }
-
-    /// Copy bytes to this iterator.
-    pub fn copy_to_iter<T: AsBytes>(&mut self, value: &T) -> Result<()> {
-        let len = size_of::<T>();
-        // SAFETY: The reference points to a value of type `T`, so it is valid for reading
-        // `size_of::<T>()` bytes.
-        let res = unsafe {
-            bindings::_copy_to_iter((value as *const T).cast::<c_void>(), len, self.inner.get())
-        };
-        if res == len {
-            Ok(())
-        } else {
-            Err(EFAULT)
-        }
+    /// Poll this miscdevice.
+    fn poll(
+        _device: <Self::File as ForeignOwnable>::Borrowed<'_>,
+        _file: &File,
+        _table: PollTable<'_>,
+    ) -> Result<bindings::__poll_t> {
+        build_error!(VTABLE_DEFAULT_ERROR)
     }
 }
 
@@ -310,7 +251,7 @@ impl<T: MiscDevice> MiscdeviceVTable<T> {
         }
 
         // SAFETY: The open call of a file can access the private data.
-        let misc_ptr = unsafe { (*raw_file).private_data };
+        let misc_ptr = Opaque::cast_from(unsafe { (*raw_file).private_data }.cast());
 
         // SAFETY: This is a miscdevice, so `misc_open()` set the private data to a pointer to the
         // associated `struct miscdevice` (which is the `inner` field of a valid
@@ -335,7 +276,7 @@ impl<T: MiscDevice> MiscdeviceVTable<T> {
         // type.
         //
         // SAFETY: The open call of a file can access the private data.
-        unsafe { (*raw_file).private_data = ptr.into_foreign().cast_mut() };
+        unsafe { (*raw_file).private_data = ptr.into_foreign() };
 
         0
     }
@@ -356,6 +297,46 @@ impl<T: MiscDevice> MiscdeviceVTable<T> {
         T::release(ptr, unsafe { File::from_raw_file(file) });
 
         0
+    }
+
+    /// # Safety
+    ///
+    /// `kiocb` must be correspond to a valid file that is associated with a
+    /// `MiscDeviceRegistration<T>`. `iter` must be a valid `struct iov_iter` for writing.
+    unsafe extern "C" fn read_iter(
+        kiocb: *mut bindings::kiocb,
+        iter: *mut bindings::iov_iter,
+    ) -> isize {
+        // SAFETY: The caller provides a valid `struct kiocb` associated with a
+        // `MiscDeviceRegistration<T>` file.
+        let kiocb = unsafe { Kiocb::from_raw(kiocb) };
+        // SAFETY: This is a valid `struct iov_iter` for writing.
+        let iov = unsafe { IovIterDest::from_raw(iter) };
+
+        match T::read_iter(kiocb, iov) {
+            Ok(res) => res as isize,
+            Err(err) => err.to_errno() as isize,
+        }
+    }
+
+    /// # Safety
+    ///
+    /// `kiocb` must be correspond to a valid file that is associated with a
+    /// `MiscDeviceRegistration<T>`. `iter` must be a valid `struct iov_iter` for writing.
+    unsafe extern "C" fn write_iter(
+        kiocb: *mut bindings::kiocb,
+        iter: *mut bindings::iov_iter,
+    ) -> isize {
+        // SAFETY: The caller provides a valid `struct kiocb` associated with a
+        // `MiscDeviceRegistration<T>` file.
+        let kiocb = unsafe { Kiocb::from_raw(kiocb) };
+        // SAFETY: This is a valid `struct iov_iter` for reading.
+        let iov = unsafe { IovIterSource::from_raw(iter) };
+
+        match T::write_iter(kiocb, iov) {
+            Ok(res) => res as isize,
+            Err(err) => err.to_errno() as isize,
+        }
     }
 
     /// # Safety
@@ -406,44 +387,6 @@ impl<T: MiscDevice> MiscdeviceVTable<T> {
         match T::llseek(device, file, offset, whence) {
             Ok(res) => res,
             Err(err) => err.to_errno() as Offset,
-        }
-    }
-
-    /// # Safety
-    ///
-    /// Arguments must be valid.
-    unsafe extern "C" fn read_iter(
-        kiocb: *mut bindings::kiocb,
-        iter: *mut bindings::iov_iter,
-    ) -> isize {
-        let kiocb = Kiocb {
-            inner: unsafe { NonNull::new_unchecked(kiocb) },
-            _phantom: PhantomData,
-        };
-        let iov = unsafe { &mut *iter.cast::<IovIter>() };
-
-        match T::read_iter(kiocb, iov) {
-            Ok(res) => res as isize,
-            Err(err) => err.to_errno() as isize,
-        }
-    }
-
-    /// # Safety
-    ///
-    /// Arguments must be valid.
-    unsafe extern "C" fn write_iter(
-        kiocb: *mut bindings::kiocb,
-        iter: *mut bindings::iov_iter,
-    ) -> isize {
-        let kiocb = Kiocb {
-            inner: unsafe { NonNull::new_unchecked(kiocb) },
-            _phantom: PhantomData,
-        };
-        let iov = unsafe { &mut *iter.cast::<IovIter>() };
-
-        match T::write_iter(kiocb, iov) {
-            Ok(res) => res as isize,
-            Err(err) => err.to_errno() as isize,
         }
     }
 
@@ -512,6 +455,27 @@ impl<T: MiscDevice> MiscdeviceVTable<T> {
         T::show_fdinfo(device, m, file);
     }
 
+    unsafe extern "C" fn poll(
+        file: *mut bindings::file,
+        poll_table: *mut bindings::poll_table_struct,
+    ) -> bindings::__poll_t {
+        // SAFETY: The poll ioctl call of a file can access the private data.
+        let private = unsafe { (*file).private_data };
+        // SAFETY: Ioctl calls can borrow the private data of the file.
+        let device = unsafe { <T::File as ForeignOwnable>::borrow(private) };
+        // * The file is valid for the duration of this call.
+        // * There is no active fdget_pos region on the file on this thread.
+        let file = unsafe { File::from_raw_file(file) };
+        // SAFETY: `poll_table` is a mutable raw pointer to a valid, initialized `struct
+        // poll_table_struct` per function contract, or a null pointer.
+        let poll_table = unsafe { PollTable::from_raw(poll_table) };
+
+        match T::poll(device, file, poll_table) {
+            Ok(ret) => ret,
+            Err(_err) => bindings::POLLERR,
+        }
+    }
+
     const VTABLE: bindings::file_operations = bindings::file_operations {
         open: Some(Self::open),
         release: Some(Self::release),
@@ -549,6 +513,7 @@ impl<T: MiscDevice> MiscdeviceVTable<T> {
         } else {
             None
         },
+        poll: if T::HAS_POLL { Some(Self::poll) } else { None },
         // SAFETY: All zeros is a valid value for `bindings::file_operations`.
         ..unsafe { MaybeUninit::zeroed().assume_init() }
     };

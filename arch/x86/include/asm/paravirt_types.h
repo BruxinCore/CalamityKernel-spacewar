@@ -4,7 +4,7 @@
 
 #ifdef CONFIG_PARAVIRT
 
-#ifndef __ASSEMBLY__
+#ifndef __ASSEMBLER__
 #include <linux/types.h>
 
 #include <asm/desc_defs.h>
@@ -86,22 +86,20 @@ struct pv_cpu_ops {
 	void (*update_io_bitmap)(void);
 #endif
 
-	void (*wbinvd)(void);
-
 	/* cpuid emulation, mostly so that caps bits can be disabled */
 	void (*cpuid)(unsigned int *eax, unsigned int *ebx,
 		      unsigned int *ecx, unsigned int *edx);
 
 	/* Unsafe MSR operations.  These will warn or panic on failure. */
-	u64 (*read_msr)(unsigned int msr);
-	void (*write_msr)(unsigned int msr, unsigned low, unsigned high);
+	u64 (*read_msr)(u32 msr);
+	void (*write_msr)(u32 msr, u64 val);
 
 	/*
 	 * Safe MSR operations.
-	 * read sets err to 0 or -EIO.  write returns 0 or -EIO.
+	 * Returns 0 or -EIO.
 	 */
-	u64 (*read_msr_safe)(unsigned int msr, int *err);
-	int (*write_msr_safe)(unsigned int msr, unsigned low, unsigned high);
+	int (*read_msr_safe)(u32 msr, u64 *val);
+	int (*write_msr_safe)(u32 msr, u64 val);
 
 	u64 (*read_pmc)(int counter);
 
@@ -134,8 +132,6 @@ struct pv_mmu_ops {
 	void (*flush_tlb_one_user)(unsigned long addr);
 	void (*flush_tlb_multi)(const struct cpumask *cpus,
 				const struct flush_tlb_info *info);
-
-	void (*tlb_remove_table)(struct mmu_gather *tlb, void *table);
 
 	/* Hook for intercepting the destruction of an mm_struct. */
 	void (*exit_mmap)(struct mm_struct *mm);
@@ -193,12 +189,10 @@ struct pv_mmu_ops {
 
 	void (*set_p4d)(p4d_t *p4dp, p4d_t p4dval);
 
-#if CONFIG_PGTABLE_LEVELS >= 5
 	struct paravirt_callee_save p4d_val;
 	struct paravirt_callee_save make_p4d;
 
 	void (*set_pgd)(pgd_t *pgdp, pgd_t pgdval);
-#endif	/* CONFIG_PGTABLE_LEVELS >= 5 */
 
 	struct pv_lazy_ops lazy_mode;
 
@@ -228,6 +222,37 @@ struct pv_lock_ops {
 	struct paravirt_callee_save vcpu_is_preempted;
 } __no_randomize_layout;
 
+struct pv_mmio_ops {
+	unsigned char (*raw_readb)(const volatile void __iomem *addr);
+	unsigned short (*raw_readw)(const volatile void __iomem *addr);
+	unsigned int (*raw_readl)(const volatile void __iomem *addr);
+	unsigned char (*raw_readb_relaxed)(const volatile void __iomem *addr);
+	unsigned short (*raw_readw_relaxed)(const volatile void __iomem *addr);
+	unsigned int (*raw_readl_relaxed)(const volatile void __iomem *addr);
+
+	void (*raw_writeb)(unsigned char val, volatile void __iomem *addr);
+	void (*raw_writew)(unsigned short val, volatile void __iomem *addr);
+	void (*raw_writel)(unsigned int val, volatile void __iomem *addr);
+	void (*raw_writeb_relaxed)(unsigned char val, volatile void __iomem *addr);
+	void (*raw_writew_relaxed)(unsigned short val, volatile void __iomem *addr);
+	void (*raw_writel_relaxed)(unsigned int val, volatile void __iomem *addr);
+
+#ifdef CONFIG_X86_64
+	u64 (*raw_readq)(const volatile void __iomem *addr);
+	u64 (*raw_readq_relaxed)(const volatile void __iomem *addr);
+	void (*raw_writeq)(u64 val, volatile void __iomem *addr);
+	void (*raw_writeq_relaxed)(u64 val, volatile void __iomem *addr);
+#endif
+	unsigned char (*pci_mmcfg_readb)(const volatile void __iomem *addr);
+	unsigned short (*pci_mmcfg_readw)(const volatile void __iomem *addr);
+	unsigned int (*pci_mmcfg_readl)(const volatile void __iomem *addr);
+
+	void (*pci_mmcfg_writeb)(unsigned char val, volatile void __iomem *addr);
+	void (*pci_mmcfg_writew)(unsigned short val, volatile void __iomem *addr);
+	void (*pci_mmcfg_writel)(unsigned int val, volatile void __iomem *addr);
+} __no_randomize_layout;
+
+
 /* This contains all the paravirt structures: we get a convenient
  * number for each function using the offset which we use to indicate
  * what to patch. */
@@ -236,6 +261,7 @@ struct paravirt_patch_template {
 	struct pv_irq_ops	irq;
 	struct pv_mmu_ops	mmu;
 	struct pv_lock_ops	lock;
+	struct pv_mmio_ops	mmio;
 } __no_randomize_layout;
 
 extern struct pv_info pv_info;
@@ -243,9 +269,17 @@ extern struct paravirt_patch_template pv_ops;
 
 #define paravirt_ptr(op)	[paravirt_opptr] "m" (pv_ops.op)
 
-int paravirt_disable_iospace(void);
-
-/* This generates an indirect call based on the operation type number. */
+/*
+ * This generates an indirect call based on the operation type number.
+ *
+ * Since alternatives run after enabling CET/IBT -- the latter setting/clearing
+ * capabilities and the former requiring all capabilities being finalized --
+ * these indirect calls are subject to IBT and the paravirt stubs should have
+ * ENDBR on.
+ *
+ * OTOH since this is effectively a __nocfi indirect call, the paravirt stubs
+ * don't need to bother with CFI prefixes.
+ */
 #define PARAVIRT_CALL					\
 	ANNOTATE_RETPOLINE_SAFE				\
 	"call *%[paravirt_opptr];"
@@ -520,7 +554,7 @@ unsigned long pv_native_read_cr2(void);
 
 #define paravirt_nop	((void *)nop_func)
 
-#endif	/* __ASSEMBLY__ */
+#endif	/* __ASSEMBLER__ */
 
 #define ALT_NOT_XEN	ALT_NOT(X86_FEATURE_XENPV)
 

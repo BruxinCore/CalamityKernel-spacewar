@@ -33,9 +33,6 @@ int pkvm_init_devices(void)
 	size_t dev_sz;
 	int ret;
 
-	if (!registered_devices_nr)
-		return 0;
-
 	registered_devices = kern_hyp_va(registered_devices);
 	dev_sz = PAGE_ALIGN(size_mul(sizeof(struct pkvm_device),
 				     registered_devices_nr));
@@ -172,13 +169,13 @@ static int pkvm_device_power_lock(struct pkvm_hyp_vm *vm, struct pkvm_device *de
 
 	hyp_assert_lock_held(&device_spinlock);
 
-	if (!dev || !dev->power_lock)
+	if (!dev || !dev->ops || !dev->ops->power_lock)
 		return -EOPNOTSUPP;
 
 	if (dev->power_locked == lock)
 		return 0;
 
-	ret = dev->power_lock(dev->cookie, lock);
+	ret = dev->ops->power_lock(dev->cookie, lock);
 	if (!ret)
 		dev->power_locked = lock;
 
@@ -196,10 +193,10 @@ static int pkvm_device_reset(struct pkvm_device *dev, bool host_to_guest)
 	hyp_assert_lock_held(&device_spinlock);
 
 	/* Reset is mandatory. */
-	if (!dev->reset_handler)
+	if (!dev->ops || !dev->ops->reset)
 		return -ENODEV;
 
-	ret = dev->reset_handler(dev->cookie, host_to_guest);
+	ret = dev->ops->reset(dev->cookie, host_to_guest);
 	if (ret)
 		return ret;
 
@@ -227,7 +224,7 @@ static int __pkvm_device_assign(struct pkvm_device *dev, struct pkvm_hyp_vm *vm)
 			return ret;
 	}
 
-	if (dev->power_lock) {
+	if (dev->ops && dev->ops->power_lock) {
 		ret = pkvm_device_power_lock(vm, dev, true);
 		if (ret)
 			return ret;
@@ -397,7 +394,7 @@ void pkvm_devices_teardown(struct pkvm_hyp_vm *vm)
 		if (dev->ctxt != vm)
 			continue;
 		WARN_ON(pkvm_device_reset(dev, false));
-		if (dev->power_lock)
+		if (dev->ops && dev->ops->power_lock)
 			WARN_ON(pkvm_device_power_lock(vm, dev, false));
 		dev->ctxt = NULL;
 		pkvm_devices_reclaim_device(dev);
@@ -452,21 +449,7 @@ void pkvm_devices_put_context(u64 iommu_id, u32 endpoint_id)
 	hyp_spin_unlock(&device_spinlock);
 }
 
-static int pkvm_device_register_cookie(struct pkvm_device *dev, void *cookie)
-{
-	if (!cookie)
-		return 0;
-
-	if (dev->cookie && cookie != dev->cookie)
-		return -EINVAL;
-
-	dev->cookie = cookie;
-
-	return 0;
-}
-
-int pkvm_device_register_reset(u64 phys, void *cookie,
-			       int (*cb)(void *cookie, bool host_to_guest))
+int pkvm_device_register_ops(u64 phys, struct pkvm_device_ops *ops, void *cookie)
 {
 	struct pkvm_device *dev;
 	int ret = 0;
@@ -476,12 +459,11 @@ int pkvm_device_register_reset(u64 phys, void *cookie,
 		return -ENODEV;
 
 	hyp_spin_lock(&device_spinlock);
-	if (!dev->reset_handler) {
-		ret = pkvm_device_register_cookie(dev, cookie);
-		if (!ret)
-			dev->reset_handler = cb;
-	} else {
+	if (dev->ops) {
 		ret = -EBUSY;
+	} else {
+		dev->ops = ops;
+		dev->cookie = cookie;
 	}
 	hyp_spin_unlock(&device_spinlock);
 
@@ -541,29 +523,6 @@ out_ret:
 	return true;
 }
 
-int pkvm_device_register_power_lock(u64 phys, void *cookie,
-				       int (*handler)(void *cookie, bool on))
-{
-	struct pkvm_device *dev;
-	int ret = 0;
-
-	dev = pkvm_get_device_by_addr(phys);
-	if (!dev)
-		return -ENODEV;
-
-	hyp_spin_lock(&device_spinlock);
-	if (!dev->power_lock) {
-		ret = pkvm_device_register_cookie(dev, cookie);
-		if (!ret)
-			dev->power_lock = handler;
-	} else {
-		ret = -EBUSY;
-	}
-	hyp_spin_unlock(&device_spinlock);
-
-	return ret;
-}
-
 static int
 __pkvm_device_request_power(struct pkvm_hyp_vcpu *hyp_vcpu, u64 ipa, bool on, bool dryrun)
 {
@@ -583,7 +542,7 @@ __pkvm_device_request_power(struct pkvm_hyp_vcpu *hyp_vcpu, u64 ipa, bool on, bo
 	hyp_spin_lock(&device_spinlock);
 	dev = pkvm_get_vm_device_by_addr(hyp_vm, phys);
 	if (dryrun)
-		ret = (!dev || !dev->power_lock) ? -EOPNOTSUPP : 0;
+		ret = (!dev || !dev->ops || !dev->ops->power_lock) ? -EOPNOTSUPP : 0;
 	else
 		ret = pkvm_device_power_lock(hyp_vm, dev, on);
 	hyp_spin_unlock(&device_spinlock);
@@ -608,7 +567,7 @@ bool pkvm_device_request_power(struct pkvm_hyp_vcpu *hyp_vcpu, u64 *exit_code)
 		bool on = func;
 		int ret;
 
-		/* When powering-on, power_lock is called after forwarding to host */
+		/* When powering-on, power_lock is called after forwarding to shot  */
 		ret = __pkvm_device_request_power(hyp_vcpu, ipa, on, on);
 		if (ret)
 			goto out_guest_err;

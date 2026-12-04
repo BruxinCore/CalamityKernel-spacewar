@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * Copyright (C) 2024 Google, Inc.
+ * Copyright (C) 2026 Google, Inc.
  */
 
 #undef TRACE_SYSTEM

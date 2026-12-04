@@ -3,6 +3,7 @@
  * Copyright (c) 2023 MediaTek Inc.
  */
 
+#include <linux/device.h>
 #include <linux/irqchip/arm-gic-v3.h>
 #include <linux/gzvm.h>
 #include <linux/soc/mediatek/gzvm_drv.h>
@@ -41,8 +42,9 @@ int gzvm_arch_inject_irq(struct gzvm *gzvm, unsigned int vcpu_idx,
 	gzvm_hypcall_wrapper(MT_HVC_GZVM_IRQ_LINE, a1, irq, level,
 			     0, 0, 0, 0, &res);
 	if (res.a0) {
-		pr_err("Failed to set IRQ level (%d) to irq#%u on vcpu %d with ret=%d\n",
-		       level, irq, vcpu_idx, (int)res.a0);
+		dev_err(gzvm->gzvm_drv->dev,
+			"Failed to set IRQ level (%d) to irq#%u on vcpu %d with ret=%d\n",
+			level, irq, vcpu_idx, (int)res.a0);
 		return -EFAULT;
 	}
 

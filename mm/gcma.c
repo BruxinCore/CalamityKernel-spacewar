@@ -20,14 +20,14 @@
 /*
  * page->page_type : area id
  * page->mapping : struct gcma_inode
- * page->index : page offset from inode
+ * page->__folio_index : page offset from inode
  */
 
 /*
  * inode->lock
- * 	lru_lock
- * 	hash_lock
- * 	page_area_lock
+ *	lru_lock
+ *	hash_lock
+ *	page_area_lock
  */
 
 static inline int get_area_id(struct page *page)
@@ -42,12 +42,12 @@ static inline void set_area_id(struct page *page, int id)
 
 static inline unsigned long get_inode_index(struct page *page)
 {
-	return page->index;
+	return page->__folio_index;
 }
 
 static inline void set_inode_index(struct page *page, unsigned long index)
 {
-	page->index = index;
+	page->__folio_index = index;
 }
 
 static inline struct gcma_inode *get_inode_mapping(struct page *page)
@@ -497,23 +497,25 @@ static void isolate_gcma_page(struct gcma_inode *inode, struct page *page)
  */
 static void __gcma_discard_range(struct gcma_area *area,
 				unsigned long start_pfn,
-				unsigned long end_pfn)
+				unsigned long end_pfn,
+				gfp_t gfp)
 {
+	unsigned long scanned = 0;
+	unsigned long flags;
 	unsigned long pfn;
 	struct page *page;
-	unsigned long scanned = 0;
 
-	local_irq_disable();
+	local_irq_save(flags);
 
 	for (pfn = start_pfn; pfn <= end_pfn; pfn++) {
 		struct gcma_inode *inode;
 		unsigned long index;
 again:
-		if (!(++scanned % XA_CHECK_SCHED)) {
+		if (!(++scanned % XA_CHECK_SCHED) && (gfp != GFP_ATOMIC)) {
 			/* let in any pending interrupt */
-			local_irq_enable();
+			local_irq_restore(flags);
 			cond_resched();
-			local_irq_disable();
+			local_irq_save(flags);
 		}
 
 		page = pfn_to_page(pfn);
@@ -599,10 +601,10 @@ again:
 		gcma_stat_inc(DISCARDED_PAGE);
 		put_gcma_inode(inode);
 	}
-	local_irq_enable();
+	local_irq_restore(flags);
 }
 
-void gcma_alloc_range(unsigned long start_pfn, unsigned long end_pfn)
+void gcma_alloc_range(unsigned long start_pfn, unsigned long end_pfn, gfp_t gfp)
 {
 	int i;
 	unsigned long pfn;
@@ -622,7 +624,7 @@ void gcma_alloc_range(unsigned long start_pfn, unsigned long end_pfn)
 		s_pfn = max(start_pfn, area->start_pfn);
 		e_pfn = min(end_pfn, area->end_pfn);
 
-		__gcma_discard_range(area, s_pfn, e_pfn);
+		__gcma_discard_range(area, s_pfn, e_pfn, gfp);
 	}
 	gcma_stat_add(ALLOCATED_PAGE, end_pfn - start_pfn + 1);
 
@@ -834,11 +836,11 @@ load_page:
 	gcma_put_page(g_page);
 	is_new = true;
 copy:
-	src = kmap_atomic(page);
-	dst = kmap_atomic(g_page);
+	src = kmap_local_page(page);
+	dst = kmap_local_page(g_page);
 	memcpy(dst, src, PAGE_SIZE);
-	kunmap_atomic(dst);
-	kunmap_atomic(src);
+	kunmap_local(dst);
+	kunmap_local(src);
 
 	if (is_new)
 		add_page_to_lru(g_page);
@@ -882,11 +884,11 @@ static int gcma_cc_load_page(int hash_id, struct cleancache_filekey key,
 		return -1;
 	}
 
-	src = kmap_atomic(g_page);
-	dst = kmap_atomic(page);
+	src = kmap_local_page(g_page);
+	dst = kmap_local_page(page);
 	memcpy(dst, src, PAGE_SIZE);
-	kunmap_atomic(dst);
-	kunmap_atomic(src);
+	kunmap_local(dst);
+	kunmap_local(src);
 	rotate_lru_page(g_page);
 	xa_unlock_irq(&inode->pages);
 
@@ -981,7 +983,7 @@ static void gcma_cc_invalidate_fs(int hash_id)
 	 * fs is unmounted. IOW, inode insert/delete race cannot happen.
 	 */
 	hash_for_each_safe(gcma_fs->inode_hash, cursor, tmp, inode, hash)
-		 __gcma_cc_invalidate_inode(gcma_fs, &inode->key);
+		__gcma_cc_invalidate_inode(gcma_fs, &inode->key);
 
 	synchronize_rcu();
 

@@ -13,10 +13,12 @@ config DMABUF_HEAPS_CMA
 	  by the Contiguous Memory Allocator (CMA). If your system has these
 	  regions, you should say Y here.
 
-config DMABUF_HEAPS_TEGRA_VPR_INIT
-	bool "NVIDIA Tegra VPR reserved-memory initialization"
-	depends on DMABUF_HEAPS && DMA_CMA
+config DMABUF_HEAPS_CMA_LEGACY
+	bool "Legacy DMA-BUF CMA Heap"
+	default y
+	depends on DMABUF_HEAPS_CMA
 	help
-	  Initialize the reserved-memory region used by the NVIDIA Tegra Video
-	  Protection Region (VPR). This must be built into the kernel so a
-	  vendor module can provide the VPR DMA-BUF heap after early boot.
+	  Add a duplicate CMA-backed dma-buf heap with legacy naming derived
+	  from the CMA area's devicetree node, or "reserved" if the area is not
+	  defined in the devicetree. This uses the same underlying allocator as
+	  CONFIG_DMABUF_HEAPS_CMA.

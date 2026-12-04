@@ -21,6 +21,7 @@
 #include <asm/sync_core.h>
 #include <asm/text-patching.h>
 #include <asm/xen/hypercall.h>
+#include <asm/pkvm_image.h>
 
 static int __initdata_or_module debug_callthunks;
 
@@ -80,6 +81,25 @@ extern u8 skl_call_thunk_tail[];
 #define SKL_TMPL_SIZE \
 	((unsigned int)(skl_call_thunk_tail - skl_call_thunk_template))
 
+#ifdef CONFIG_PKVM_X86
+asm (
+	".pushsection .rodata				\n"
+	".global skl_call_thunk_template__pkvm		\n"
+	"skl_call_thunk_template__pkvm:			\n"
+		__stringify(INCREMENT_CALL_DEPTH_PKVM)"	\n"
+	".global skl_call_thunk_tail__pkvm		\n"
+	"skl_call_thunk_tail__pkvm:			\n"
+	".popsection					\n"
+);
+
+extern u8 skl_call_thunk_template__pkvm[];
+extern u8 skl_call_thunk_tail__pkvm[];
+
+#define SKL_TMPL_SIZE_PKVM \
+	((unsigned int)(skl_call_thunk_tail__pkvm - \
+		skl_call_thunk_template__pkvm))
+#endif /* CONFIG_PKVM_X86 */
+
 extern void error_entry(void);
 extern void xen_error_entry(void);
 extern void paranoid_entry(void);
@@ -98,11 +118,10 @@ static inline bool within_module_coretext(void *addr)
 #ifdef CONFIG_MODULES
 	struct module *mod;
 
-	preempt_disable();
+	guard(rcu)();
 	mod = __module_address((unsigned long)addr);
 	if (mod && within_module_core((unsigned long)addr, mod))
 		ret = true;
-	preempt_enable();
 #endif
 	return ret;
 }
@@ -139,9 +158,15 @@ static bool skip_addr(void *dest)
 		return true;
 #endif
 #ifdef CONFIG_KEXEC_CORE
+# ifdef CONFIG_X86_64
+	if (dest >= (void *)__relocate_kernel_start &&
+	    dest < (void *)__relocate_kernel_end)
+		return true;
+# else
 	if (dest >= (void *)relocate_kernel &&
 	    dest < (void*)relocate_kernel + KEXEC_CONTROL_CODE_MAX_SIZE)
 		return true;
+# endif
 #endif
 	return false;
 }
@@ -178,9 +203,18 @@ static void *patch_dest(void *dest, bool direct)
 	unsigned int tsize = SKL_TMPL_SIZE;
 	u8 insn_buff[MAX_PATCH_LEN];
 	u8 *pad = dest - tsize;
+	u8 *thunk = skl_call_thunk_template;
 
-	memcpy(insn_buff, skl_call_thunk_template, tsize);
-	text_poke_apply_relocation(insn_buff, pad, tsize, skl_call_thunk_template, tsize);
+#ifdef CONFIG_PKVM_X86
+	if (is_pkvm_text(dest)) {
+		tsize = SKL_TMPL_SIZE_PKVM;
+		pad = dest - tsize;
+		thunk = skl_call_thunk_template__pkvm;
+	}
+#endif
+
+	memcpy(insn_buff, thunk, tsize);
+	text_poke_apply_relocation(insn_buff, pad, tsize, thunk, tsize);
 
 	/* Already patched? */
 	if (!bcmp(pad, insn_buff, tsize))
@@ -234,21 +268,10 @@ patch_call_sites(s32 *start, s32 *end, const struct core_text *ct)
 }
 
 static __init_or_module void
-patch_alt_call_sites(struct alt_instr *start, struct alt_instr *end,
-		     const struct core_text *ct)
-{
-	struct alt_instr *a;
-
-	for (a = start; a < end; a++)
-		patch_call((void *)&a->instr_offset + a->instr_offset, ct);
-}
-
-static __init_or_module void
 callthunks_setup(struct callthunk_sites *cs, const struct core_text *ct)
 {
 	prdbg("Patching call sites %s\n", ct->name);
 	patch_call_sites(cs->call_start, cs->call_end, ct);
-	patch_alt_call_sites(cs->alt_start, cs->alt_end, ct);
 	prdbg("Patching call sites done%s\n", ct->name);
 }
 
@@ -257,8 +280,6 @@ void __init callthunks_patch_builtin_calls(void)
 	struct callthunk_sites cs = {
 		.call_start	= __call_sites,
 		.call_end	= __call_sites_end,
-		.alt_start	= __alt_instructions,
-		.alt_end	= __alt_instructions_end
 	};
 
 	if (!cpu_feature_enabled(X86_FEATURE_CALL_DEPTH))

@@ -13,7 +13,6 @@
 #include <linux/platform_device.h>
 #include <linux/slab.h>
 #include <linux/soc/mediatek/gzvm_drv.h>
-#include <trace/hooks/gzvm.h>
 #include "gzvm_common.h"
 
 static DEFINE_MUTEX(gzvm_list_lock);
@@ -82,7 +81,8 @@ register_memslot_addr_range(struct gzvm *gzvm, struct gzvm_memslot *memslot)
 
 	if (gzvm_arch_set_memregion(gzvm->vm_id, buf_size,
 				    virt_to_phys(region))) {
-		pr_err("Failed to register memregion to hypervisor\n");
+		dev_err(gzvm->gzvm_drv->dev,
+			"Failed to register memregion to hypervisor\n");
 		free_pages_exact(region, buf_size);
 		return -EFAULT;
 	}
@@ -177,7 +177,8 @@ gzvm_vm_ioctl_set_memory_region(struct gzvm *gzvm,
 
 	ret = gzvm_arch_memregion_purpose(gzvm, mem);
 	if (ret) {
-		pr_err("Failed to config memory region for the specified purpose\n");
+		dev_err(gzvm->gzvm_drv->dev,
+			"Failed to config memory region for the specified purpose\n");
 		return -EFAULT;
 	}
 	return register_memslot_addr_range(gzvm, memslot);
@@ -303,10 +304,9 @@ static long gzvm_vm_ioctl(struct file *filp, unsigned int ioctl,
 	case GZVM_IRQ_LINE: {
 		struct gzvm_irq_level irq_event;
 
-		if (copy_from_user(&irq_event, argp, sizeof(irq_event))) {
-			ret = -EFAULT;
-			goto out;
-		}
+		if (copy_from_user(&irq_event, argp, sizeof(irq_event)))
+			return -EFAULT;
+
 		ret = gzvm_vm_ioctl_irq_line(gzvm, &irq_event);
 		break;
 	}
@@ -317,47 +317,43 @@ static long gzvm_vm_ioctl(struct file *filp, unsigned int ioctl,
 	case GZVM_IRQFD: {
 		struct gzvm_irqfd data;
 
-		if (copy_from_user(&data, argp, sizeof(data))) {
-			ret = -EFAULT;
-			goto out;
-		}
+		if (copy_from_user(&data, argp, sizeof(data)))
+			return -EFAULT;
+
 		ret = gzvm_irqfd(gzvm, &data);
 		break;
 	}
 	case GZVM_IOEVENTFD: {
 		struct gzvm_ioeventfd data;
 
-		if (copy_from_user(&data, argp, sizeof(data))) {
-			ret = -EFAULT;
-			goto out;
-		}
+		if (copy_from_user(&data, argp, sizeof(data)))
+			return -EFAULT;
+
 		ret = gzvm_ioeventfd(gzvm, &data);
 		break;
 	}
 	case GZVM_ENABLE_CAP: {
 		struct gzvm_enable_cap cap;
 
-		if (copy_from_user(&cap, argp, sizeof(cap))) {
-			ret = -EFAULT;
-			goto out;
-		}
+		if (copy_from_user(&cap, argp, sizeof(cap)))
+			return -EFAULT;
+
 		ret = gzvm_vm_ioctl_enable_cap(gzvm, &cap, argp);
 		break;
 	}
 	case GZVM_SET_DTB_CONFIG: {
 		struct gzvm_dtb_config cfg;
 
-		if (copy_from_user(&cfg, argp, sizeof(cfg))) {
-			ret = -EFAULT;
-			goto out;
-		}
+		if (copy_from_user(&cfg, argp, sizeof(cfg)))
+			return -EFAULT;
+
 		ret = gzvm_arch_set_dtb_config(gzvm, &cfg);
 		break;
 	}
 	default:
 		ret = -ENOTTY;
 	}
-out:
+
 	return ret;
 }
 
@@ -387,7 +383,8 @@ static void gzvm_destroy_vm(struct gzvm *gzvm)
 {
 	size_t allocated_size;
 
-	pr_debug("VM-%u is going to be destroyed\n", gzvm->vm_id);
+	dev_dbg(gzvm->gzvm_drv->dev, "VM-%u is going to be destroyed\n",
+		gzvm->vm_id);
 
 	mutex_lock(&gzvm->lock);
 
@@ -407,8 +404,6 @@ static void gzvm_destroy_vm(struct gzvm *gzvm)
 	}
 
 	mutex_unlock(&gzvm->lock);
-
-	trace_android_vh_gzvm_destroy_vm_post_process(gzvm);
 
 	/* No need to lock here becauese it's single-threaded execution */
 	gzvm_destroy_all_ppage(gzvm);
@@ -568,27 +563,33 @@ static int gzvm_create_vm_debugfs(struct gzvm *vm)
 	char dir_name[GZVM_MAX_DEBUGFS_DIR_NAME_SIZE];
 
 	if (!vm->gzvm_drv->gzvm_debugfs_dir) {
-		pr_warn("VM debugfs directory is not exist\n");
+		dev_warn(vm->gzvm_drv->dev,
+			 "VM debugfs directory is not exist\n");
 		return -EFAULT;
 	}
 
 	if (vm->debug_dir) {
-		pr_warn("VM debugfs directory is duplicated\n");
+		dev_warn(vm->gzvm_drv->dev,
+			 "VM debugfs directory is duplicated\n");
 		return 0;
 	}
 
-	snprintf(dir_name, sizeof(dir_name), "%d-%d", task_pid_nr(current), vm->vm_id);
+	snprintf(dir_name, sizeof(dir_name), "%d-%d", task_pid_nr(current),
+		 vm->vm_id);
 
 	dent = debugfs_lookup(dir_name, vm->gzvm_drv->gzvm_debugfs_dir);
 	if (dent) {
-		pr_warn("Debugfs directory is duplicated\n");
-		dput(dent);
+		dev_warn(vm->gzvm_drv->dev,
+			 "Debugfs directory is duplicated\n");
 		return 0;
 	}
 	dent = debugfs_create_dir(dir_name, vm->gzvm_drv->gzvm_debugfs_dir);
-	vm->debug_dir = dent;
+	if (IS_ERR_OR_NULL(dent))
+		return -ENOMEM;
 
-	debugfs_create_file("protected_shared_mem", 0444, dent, vm, &shared_mem_fops);
+	vm->debug_dir = dent;
+	debugfs_create_file("protected_shared_mem", 0444, dent, vm,
+			    &shared_mem_fops);
 	debugfs_create_file("protected_hyp_mem", 0444, dent, vm, &hyp_mem_fops);
 
 	return 0;
@@ -620,7 +621,7 @@ static int enable_idle_support(struct gzvm *vm)
 	cap.cap = GZVM_CAP_ENABLE_IDLE;
 	ret = gzvm_vm_internal_enable_cap(vm, &cap);
 	if (ret)
-		pr_info("Hypervisor doesn't support idle\n");
+		dev_dbg(vm->gzvm_drv->dev, "Hypervisor doesn't support idle\n");
 	return ret;
 }
 
@@ -649,14 +650,15 @@ static struct gzvm *gzvm_create_vm(struct gzvm_driver *drv, unsigned long vm_typ
 
 	ret = gzvm_vm_irqfd_init(gzvm);
 	if (ret) {
-		pr_err("Failed to initialize irqfd\n");
+		dev_err(drv->dev, "Failed to initialize irqfd\n");
 		kfree(gzvm);
 		return ERR_PTR(ret);
 	}
 
 	ret = gzvm_init_ioeventfd(gzvm);
 	if (ret) {
-		pr_err("Failed to initialize ioeventfd\n");
+		dev_err(drv->dev, "Failed to initialize ioeventfd\n");
+		gzvm_vm_irqfd_release(gzvm);
 		kfree(gzvm);
 		return ERR_PTR(ret);
 	}
@@ -677,10 +679,12 @@ static struct gzvm *gzvm_create_vm(struct gzvm_driver *drv, unsigned long vm_typ
 	mutex_unlock(&gzvm_list_lock);
 
 	ret = gzvm_create_vm_debugfs(gzvm);
-	if (ret)
-		pr_debug("Failed to create debugfs for VM-%u\n", gzvm->vm_id);
+	if (ret) {
+		dev_warn(drv->dev, "Failed to create debugfs for VM-%u\n",
+			 gzvm->vm_id);
+	}
 
-	pr_debug("VM-%u is created\n", gzvm->vm_id);
+	dev_dbg(drv->dev, "VM-%u is created\n", gzvm->vm_id);
 
 	enable_idle_support(gzvm);
 

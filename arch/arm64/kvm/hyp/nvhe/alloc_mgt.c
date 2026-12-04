@@ -8,51 +8,55 @@
 #include <nvhe/alloc.h>
 #include <nvhe/alloc_mgt.h>
 #include <nvhe/iommu.h>
+#include <nvhe/mem_protect.h>
 
 static struct hyp_mgt_allocator_ops *registered_allocators[] = {
 	[HYP_ALLOC_MGT_HEAP_ID] = &hyp_alloc_ops,
 	[HYP_ALLOC_MGT_IOMMU_ID] = &kvm_iommu_allocator_ops,
+	[HYP_ALLOC_MGT_HOSTS2_ID] = &host_s2_pool_ops,
 };
 
-#define MAX_ALLOC_ID		(ARRAY_SIZE(registered_allocators))
-
-int hyp_alloc_mgt_refill(unsigned long id, struct kvm_hyp_memcache *host_mc)
+int hyp_alloc_mgt_refill(enum hyp_alloc_mgt_id id, struct kvm_hyp_memcache *host_mc)
 {
 	struct hyp_mgt_allocator_ops *ops;
 
-	if (id >= MAX_ALLOC_ID)
+	if (id >= NR_ALLOC_MGT_IDS)
 		return -EINVAL;
 
-	id = array_index_nospec(id, MAX_ALLOC_ID);
+	id = array_index_nospec(id, NR_ALLOC_MGT_IDS);
 
+	BUILD_BUG_ON(ARRAY_SIZE(registered_allocators) != NR_ALLOC_MGT_IDS);
 	ops = registered_allocators[id];
 
 	return ops->refill ? ops->refill(host_mc) : 0;
 }
 
-int hyp_alloc_mgt_reclaimable(void)
+int hyp_alloc_mgt_reclaimable(enum hyp_alloc_mgt_id id)
 {
 	struct hyp_mgt_allocator_ops *ops;
-	int reclaimable = 0;
-	int i;
 
-	for (i = 0 ; i < MAX_ALLOC_ID ; ++i) {
-		ops = registered_allocators[i];
-		if (ops->reclaimable)
-			reclaimable += ops->reclaimable();
-	}
-	return reclaimable;
+	if (id >= NR_ALLOC_MGT_IDS)
+		return 0;
+
+	id = array_index_nospec(id, NR_ALLOC_MGT_IDS);
+	ops = registered_allocators[id];
+
+	return ops->reclaimable ? ops->reclaimable() : 0;
 }
 
-void hyp_alloc_mgt_reclaim(struct kvm_hyp_memcache *host_mc, int target)
+void hyp_alloc_mgt_reclaim(enum hyp_alloc_mgt_id id, struct kvm_hyp_memcache *host_mc, int target)
 {
 	struct hyp_mgt_allocator_ops *ops;
-	int i;
 
-	for (i = 0 ; (i < MAX_ALLOC_ID) && (host_mc->nr_pages < target) ; ++i) {
-		ops = registered_allocators[i];
-		/* Not fair but OK for now. */
-		if (ops->reclaim)
-			ops->reclaim(host_mc, target);
-	}
+	if (id >= NR_ALLOC_MGT_IDS)
+		return;
+
+	id = array_index_nospec(id, NR_ALLOC_MGT_IDS);
+
+	BUILD_BUG_ON(ARRAY_SIZE(registered_allocators) != NR_ALLOC_MGT_IDS);
+	ops = registered_allocators[id];
+
+	/* Not fair but OK for now. */
+	if (ops->reclaim)
+		ops->reclaim(host_mc, target);
 }

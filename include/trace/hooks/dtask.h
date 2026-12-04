@@ -14,12 +14,24 @@
  */
 
 struct mutex;
+struct mutex_waiter;
 struct rt_mutex;
 struct rt_mutex_base;
 struct rw_semaphore;
-struct task_struct;
 struct percpu_rw_semaphore;
-struct rq;
+
+DECLARE_HOOK(android_vh_alter_mutex_list_add,
+	TP_PROTO(struct mutex *lock,
+		struct mutex_waiter *waiter,
+		struct list_head *list,
+		bool *already_on_list),
+	TP_ARGS(lock, waiter, list, already_on_list));
+DECLARE_HOOK(android_vh_mutex_unlock_slowpath,
+	TP_PROTO(struct mutex *lock),
+	TP_ARGS(lock));
+DECLARE_RESTRICTED_HOOK(android_rvh_dpm_prepare,
+	TP_PROTO(int flag),
+	TP_ARGS(flag), 1);
 
 DECLARE_HOOK(android_vh_mutex_wait_start,
 	TP_PROTO(struct mutex *lock),
@@ -69,6 +81,11 @@ DECLARE_HOOK(android_vh_rwsem_can_spin_on_owner,
 	TP_PROTO(struct rw_semaphore *sem, bool *ret),
 	TP_ARGS(sem, ret));
 
+struct rq;
+DECLARE_HOOK(android_vh_preempt_lazy_mode,
+	TP_PROTO(struct rq *rq, bool *need_lazy),
+	TP_ARGS(rq, need_lazy));
+
 struct device;
 DECLARE_HOOK(android_vh_dpm_wait_start,
 	TP_PROTO(struct device *dev),
@@ -101,6 +118,7 @@ DECLARE_HOOK(android_vh_flush_work_wait_finish,
 	TP_PROTO(struct work_struct *work),
 	TP_ARGS(work));
 
+struct task_struct;
 DECLARE_HOOK(android_vh_sched_show_task,
 	TP_PROTO(struct task_struct *task),
 	TP_ARGS(task));
@@ -120,65 +138,52 @@ DECLARE_HOOK(android_vh_percpu_rwsem_init,
 	TP_PROTO(struct percpu_rw_semaphore *sem),
 	TP_ARGS(sem));
 
-struct mutex_waiter;
-DECLARE_HOOK(android_vh_alter_mutex_list_add,
-	TP_PROTO(struct mutex *lock,
-		struct mutex_waiter *waiter,
-		struct list_head *list,
-		bool *already_on_list),
-	TP_ARGS(lock, waiter, list, already_on_list));
-DECLARE_HOOK(android_vh_mutex_unlock_slowpath,
-	TP_PROTO(struct mutex *lock),
-	TP_ARGS(lock));
-DECLARE_HOOK(android_vh_mutex_unlock_slowpath_before_wakeq,
-	TP_PROTO(struct mutex *lock),
-	TP_ARGS(lock));
+DECLARE_HOOK(android_vh_set_tsk_need_resched_lazy,
+	TP_PROTO(struct task_struct *p, struct rq *rq, int *need_lazy),
+	TP_ARGS(p, rq, need_lazy));
 
-DECLARE_HOOK(android_vh_record_mutex_lock_starttime,
-	TP_PROTO(struct mutex *lock, unsigned long settime_jiffies),
-	TP_ARGS(lock, settime_jiffies));
-DECLARE_HOOK(android_vh_record_rtmutex_lock_starttime,
-	TP_PROTO(struct rt_mutex *lock, unsigned long settime_jiffies),
-	TP_ARGS(lock, settime_jiffies));
-DECLARE_HOOK(android_vh_record_rwsem_lock_starttime,
-	TP_PROTO(struct rw_semaphore *sem, unsigned long settime_jiffies),
-	TP_ARGS(sem, settime_jiffies));
-DECLARE_HOOK(android_vh_record_pcpu_rwsem_starttime,
-	TP_PROTO(struct percpu_rw_semaphore *sem, unsigned long settime_jiffies),
-	TP_ARGS(sem, settime_jiffies));
+DECLARE_HOOK(android_vh_exit_signal_whether_wake,
+	TP_PROTO(struct task_struct *p, bool *wake),
+	TP_ARGS(p, wake));
 
 DECLARE_HOOK(android_vh_exit_check,
 	TP_PROTO(struct task_struct *p),
 	TP_ARGS(p));
 
-DECLARE_RESTRICTED_HOOK(android_rvh_dpm_prepare,
-	TP_PROTO(int flag),
-	TP_ARGS(flag), 1);
+DECLARE_HOOK(android_vh_freeze_whether_wake,
+	TP_PROTO(struct task_struct *t, bool *wake),
+	TP_ARGS(t, wake));
 
-DECLARE_HOOK(android_vh_set_tsk_need_resched_lazy,
-	TP_PROTO(struct task_struct *p, struct rq *rq, int *need_lazy),
-	TP_ARGS(p, rq, need_lazy));
-
-DECLARE_HOOK(android_vh_resched_curr_lazy,
-	TP_PROTO(struct rq *rq, bool *skip_preempt),
-	TP_ARGS(rq, skip_preempt));
-
-DECLARE_HOOK(android_vh_restore_curr_resched,
-	TP_PROTO(unsigned long *flags, int *lazy_flage),
-	TP_ARGS(flags, lazy_flage));
-
-DECLARE_HOOK(android_vh_clear_curr_lazy,
-	TP_PROTO(struct task_struct *tsk),
-	TP_ARGS(tsk));
-
+DECLARE_HOOK(android_vh_mutex_lock_acquired,
+	TP_PROTO(struct mutex *lock),
+	TP_ARGS(lock));
+DECLARE_HOOK(android_vh_mutex_lock_released,
+	TP_PROTO(struct mutex *lock),
+	TP_ARGS(lock));
+DECLARE_HOOK(android_vh_rtmutex_lock_acquired,
+	TP_PROTO(struct rt_mutex *lock),
+	TP_ARGS(lock));
+DECLARE_HOOK(android_vh_rtmutex_lock_released,
+	TP_PROTO(struct rt_mutex *lock),
+	TP_ARGS(lock));
+DECLARE_HOOK(android_vh_rwsem_lock_acquired,
+	TP_PROTO(struct rw_semaphore *sem),
+	TP_ARGS(sem));
+DECLARE_HOOK(android_vh_rwsem_lock_released,
+	TP_PROTO(struct rw_semaphore *sem),
+	TP_ARGS(sem));
+DECLARE_HOOK(android_vh_pcpu_rwsem_lock_acquired,
+	TP_PROTO(struct percpu_rw_semaphore *sem),
+	TP_ARGS(sem));
+DECLARE_HOOK(android_vh_pcpu_rwsem_lock_released,
+	TP_PROTO(struct percpu_rw_semaphore *sem),
+	TP_ARGS(sem));
 DECLARE_HOOK(android_vh_lock_delay_schedule,
 	TP_PROTO(struct task_struct *prev, int sched_mode, bool *ext_slice),
 	TP_ARGS(prev, sched_mode, ext_slice));
-
 DECLARE_HOOK(android_vh_lock_task_fork,
 	TP_PROTO(struct task_struct *p),
 	TP_ARGS(p));
-
 DECLARE_HOOK(android_vh_lock_task_exit,
 	TP_PROTO(struct task_struct *p),
 	TP_ARGS(p));

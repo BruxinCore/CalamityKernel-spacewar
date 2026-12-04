@@ -4,7 +4,7 @@
 
 #include <asm/processor-flags.h>
 
-#ifndef __ASSEMBLY__
+#ifndef __ASSEMBLER__
 
 #include <asm/nospec-branch.h>
 
@@ -34,12 +34,30 @@ extern __always_inline unsigned long native_save_fl(void)
 
 static __always_inline void native_irq_disable(void)
 {
+#ifndef __PKVM_HYP__
 	asm volatile("cli": : :"memory");
+#else
+	/*
+	 * The pKVM hypervisor always runs in the IRQ disabled context. So the
+	 * irq should not be disabled again and this function should not be
+	 * called. Warn on in case it is accidentally called.
+	 */
+	WARN_ON_ONCE(1);
+#endif
 }
 
 static __always_inline void native_irq_enable(void)
 {
+#ifndef __PKVM_HYP__
 	asm volatile("sti": : :"memory");
+#else
+	/*
+	 * The pKVM hypervisor always runs in the IRQ disabled context. So the
+	 * irq should not be enabled and this function should not be called.
+	 * Warn on in case it is accidentally called.
+	 */
+	WARN_ON_ONCE(1);
+#endif
 }
 
 static __always_inline void native_safe_halt(void)
@@ -101,7 +119,7 @@ static __always_inline void halt(void)
 #ifdef CONFIG_PARAVIRT_XXL
 #include <asm/paravirt.h>
 #else
-#ifndef __ASSEMBLY__
+#ifndef __ASSEMBLER__
 #include <linux/types.h>
 
 static __always_inline unsigned long arch_local_save_flags(void)
@@ -137,10 +155,10 @@ static __always_inline unsigned long arch_local_irq_save(void)
 
 #endif
 
-#endif /* __ASSEMBLY__ */
+#endif /* __ASSEMBLER__ */
 #endif /* CONFIG_PARAVIRT_XXL */
 
-#ifndef __ASSEMBLY__
+#ifndef __ASSEMBLER__
 static __always_inline int arch_irqs_disabled_flags(unsigned long flags)
 {
 	return !(flags & X86_EFLAGS_IF);
@@ -158,6 +176,6 @@ static __always_inline void arch_local_irq_restore(unsigned long flags)
 	if (!arch_irqs_disabled_flags(flags))
 		arch_local_irq_enable();
 }
-#endif /* !__ASSEMBLY__ */
+#endif /* !__ASSEMBLER__ */
 
 #endif

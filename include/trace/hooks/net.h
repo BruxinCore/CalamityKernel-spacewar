@@ -2,9 +2,7 @@
 
 #undef TRACE_SYSTEM
 #define TRACE_SYSTEM net
-#ifdef CREATE_TRACE_POINTS
 #define TRACE_INCLUDE_PATH trace/hooks
-#endif
 
 #if !defined(_TRACE_HOOK_NET_VH_H) || defined(TRACE_HEADER_MULTI_READ)
 #define _TRACE_HOOK_NET_VH_H
@@ -19,6 +17,12 @@ enum tcp_state_change_reason {
 	TCP_STATE_CHANGE_REASON_RETRANSMIT
 };
 #endif
+
+struct packet_type;
+struct list_head;
+DECLARE_HOOK(android_vh_ptype_head,
+	TP_PROTO(const struct packet_type *pt, struct list_head *vendor_pt),
+	TP_ARGS(pt, vendor_pt));
 
 struct sock;
 struct sockaddr_in6;
@@ -38,21 +42,6 @@ DECLARE_HOOK(android_vh_uplink_send_msg,
 	TP_PROTO(struct sock *sk), TP_ARGS(sk));
 DECLARE_HOOK(android_vh_sock_create,
 	TP_PROTO(struct sock *sk), TP_ARGS(sk));
-DECLARE_HOOK(android_vh_tcp_write_timeout_estab_retrans,
-	TP_PROTO(struct sock *sk), TP_ARGS(sk));
-DECLARE_HOOK(android_vh_tcp_connect,
-	TP_PROTO(struct sk_buff *skb), TP_ARGS(skb));
-DECLARE_HOOK(android_vh_sk_clone_lock,
-	TP_PROTO(struct sock *nsk), TP_ARGS(nsk));
-struct request_sock;
-DECLARE_HOOK(android_vh_inet_csk_clone_lock,
-	TP_PROTO(struct sock *newsk, const struct request_sock *req), TP_ARGS(newsk, req));
-DECLARE_HOOK(android_vh_tcp_clean_rtx_queue,
-	TP_PROTO(struct sock *sk, int flag, long seq_rtt_us),
-	TP_ARGS(sk, flag, seq_rtt_us));
-struct inet_connection_sock;
-DECLARE_HOOK(android_vh_tcp_rcv_synack,
-	TP_PROTO(struct inet_connection_sock *icsk), TP_ARGS(icsk));
 DECLARE_HOOK(android_vh_udp_unicast_rcv_skb,
 	TP_PROTO(struct sk_buff *skb, struct sock *sk),
 	TP_ARGS(skb, sk));
@@ -74,21 +63,29 @@ DECLARE_HOOK(android_vh_sk_alloc,
 	TP_PROTO(struct sock *sk), TP_ARGS(sk));
 DECLARE_HOOK(android_vh_sk_free,
 	TP_PROTO(struct sock *sk), TP_ARGS(sk));
+DECLARE_HOOK(android_vh_sk_clone_lock,
+	TP_PROTO(struct sock *nsk), TP_ARGS(nsk));
+DECLARE_HOOK(android_vh_tcp_write_timeout_estab_retrans,
+	TP_PROTO(struct sock *sk), TP_ARGS(sk));
+struct request_sock;
+DECLARE_HOOK(android_vh_inet_csk_clone_lock,
+	TP_PROTO(struct sock *newsk, const struct request_sock *req), TP_ARGS(newsk, req));
+DECLARE_HOOK(android_vh_tcp_clean_rtx_queue,
+	TP_PROTO(struct sock *sk, int flag, long seq_rtt_us),
+	TP_ARGS(sk, flag, seq_rtt_us));
+struct inet_connection_sock;
+DECLARE_HOOK(android_vh_tcp_rcv_synack,
+	TP_PROTO(struct inet_connection_sock *icsk), TP_ARGS(icsk));
 DECLARE_HOOK(android_vh_tcp_rcv_established_fast_path,
 	TP_PROTO(struct sock *sk), TP_ARGS(sk));
 DECLARE_HOOK(android_vh_tcp_rcv_established_slow_path,
 	TP_PROTO(struct sock *sk), TP_ARGS(sk));
+DECLARE_HOOK(android_vh_tcp_rcv_rtt_update,
+	TP_PROTO(struct tcp_sock *tp, u32 sample, int win_dep), TP_ARGS(tp, sample, win_dep));
 DECLARE_HOOK(android_vh_receive_sock,
 	TP_PROTO(struct sock *sk), TP_ARGS(sk));
 DECLARE_HOOK(android_vh_task_get_classid,
 	TP_PROTO(const struct sk_buff *skb, u32 *classid), TP_ARGS(skb, classid));
-struct net_device;
-DECLARE_HOOK(android_vh_dc_send_copy,
-	TP_PROTO(struct sk_buff *skb, struct net_device *dev), TP_ARGS(skb, dev));
-DECLARE_HOOK(android_vh_dc_receive,
-	TP_PROTO(struct sk_buff *skb, int *flag), TP_ARGS(skb, flag));
-DECLARE_HOOK(android_vh_tcp_rcv_rtt_update,
-	TP_PROTO(struct tcp_sock *tp, u32 sample, int win_dep), TP_ARGS(tp, sample, win_dep));
 struct msghdr;
 DECLARE_RESTRICTED_HOOK(android_rvh_tcp_sendmsg,
 	TP_PROTO(struct sock *sk, struct msghdr *msg, size_t len),
@@ -119,6 +116,8 @@ DECLARE_RESTRICTED_HOOK(android_rvh_bpf_skb_load_bytes,
 	TP_PROTO(const struct sk_buff *skb, u32 offset, void *to, u32 len,
 		int *handled, int *err),
 	TP_ARGS(skb, offset, to, len, handled, err), 1);
+DECLARE_RESTRICTED_HOOK(android_rvh_tcp_rcv_spurious_retrans,
+	TP_PROTO(struct sock *sk), TP_ARGS(sk), 1);
 DECLARE_HOOK(android_vh_tcp_rtt_estimator,
 	TP_PROTO(struct sock *sk, long mrtt_us), TP_ARGS(sk, mrtt_us));
 DECLARE_HOOK(android_vh_udp_enqueue_schedule_skb,
@@ -129,12 +128,10 @@ struct inet_frag_queue;
 DECLARE_HOOK(android_vh_reasm_timer_adjust,
 	TP_PROTO(struct inet_frag_queue *q, struct sk_buff *skb),
 	TP_ARGS(q, skb));
-DECLARE_HOOK(android_vh_netlink_alloc_skb,
-	TP_PROTO(unsigned int alloc_size, gfp_t gfp_mask, struct sk_buff **skb),
-	TP_ARGS(alloc_size, gfp_mask, skb));
-DECLARE_HOOK(android_vh_skb_free_head,
-	TP_PROTO(struct sk_buff *skb, bool *handled),
-	TP_ARGS(skb, handled));
+struct page_pool;
+DECLARE_HOOK(android_vh_page_pool_validate_mp_ops,
+	TP_PROTO(struct page_pool *pool, bool *validated),
+	TP_ARGS(pool, validated));
 
 /* macro versions of hooks are no longer required */
 

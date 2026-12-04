@@ -15,12 +15,12 @@ static inline void kernel_fpu_begin(void)
 {
 	BUG_ON(!in_task());
 	preempt_disable();
-	__kernel_neon_begin(NULL);
+	kernel_neon_begin(NULL);
 }
 
 static inline void kernel_fpu_end(void)
 {
-	__kernel_neon_end(NULL);
+	kernel_neon_end(NULL);
 	preempt_enable();
 }
 

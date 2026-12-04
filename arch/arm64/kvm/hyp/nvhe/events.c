@@ -76,7 +76,7 @@ int __pkvm_sync_ftrace(unsigned long host_funcs_pg)
 
 int __pkvm_disable_ftrace(void)
 {
-	int mod, nr_mods = atomic_read(&num_hyp_event_mods);
+	int mod, nr_mods = atomic_read_acquire(&num_hyp_event_mods);
 
 	hyp_ftrace_disable(NULL, NULL);
 
@@ -127,7 +127,7 @@ static bool try_set_mod_event(unsigned short id, bool enable)
 
 	/*
 	 * Order access between num_hyp_event_mods and hyp_mod_events.
-	 * Paired with register_hyp_event_ids()
+	 * Paired with register_hyp_mod_events()
 	 */
 	nr_mods = atomic_read_acquire(&num_hyp_event_mods);
 

@@ -59,7 +59,7 @@ TRACE_EVENT(page_cache_ra_order,
 		__entry->i_ino = inode->i_ino;
 		__entry->s_dev = inode->i_sb->s_dev;
 		__entry->index = index;
-		__entry->order = ((struct file_ra_state_mmap_miss *)&ra->mmap_miss)->order;
+		__entry->order = ra->order;
 		__entry->size = ra->size;
 		__entry->async_size = ra->async_size;
 		__entry->ra_pages = ra->ra_pages;
@@ -96,7 +96,7 @@ DECLARE_EVENT_CLASS(page_cache_ra_op,
 		__entry->i_ino = inode->i_ino;
 		__entry->s_dev = inode->i_sb->s_dev;
 		__entry->index = index;
-		__entry->order = ((struct file_ra_state_mmap_miss *)&ra->mmap_miss)->order;
+		__entry->order = ra->order;
 		__entry->size = ra->size;
 		__entry->async_size = ra->async_size;
 		__entry->ra_pages = ra->ra_pages;

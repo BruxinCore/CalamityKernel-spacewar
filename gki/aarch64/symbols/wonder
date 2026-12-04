@@ -1,7 +1,7 @@
 [abi_symbol_list]
 # commonly used symbols
   __alloc_skb
-  alloc_workqueue
+  alloc_workqueue_noprof
   alt_cb_patch_nops
   bcmp
   bpf_trace_run1
@@ -10,23 +10,25 @@
   bpf_trace_run4
   bpf_trace_run5
   bpf_trace_run6
+  cancel_delayed_work_sync
   cancel_work_sync
   consume_skb
   __cpu_online_mask
   crc32_le
   csum_partial
   debugfs_create_dir
+  delayed_work_timer_fn
   destroy_workqueue
   dev_addr_mod
   dev_close
   _dev_err
   dev_kfree_skb_any_reason
   __dev_queue_xmit
+  do_trace_netlink_extack
   eth_type_trans
   __fortify_panic
   get_random_bytes
   init_net
-  init_timer_key
   jiffies
   jiffies_to_msecs
   kfree
@@ -35,6 +37,7 @@
   kmalloc_caches
   __kmalloc_noprof
   kmemdup_noprof
+  ktime_get
   kvfree_call_rcu
   __list_add_valid_or_report
   __list_del_entry_valid_or_report
@@ -52,9 +55,11 @@
   __netdev_alloc_skb
   netif_receive_skb
   netif_rx
+  net_ratelimit
   nla_memcpy
   __nla_parse
   nla_put
+  nla_put_64bit
   param_ops_bool
   param_ops_charp
   param_ops_int
@@ -96,9 +101,10 @@
   __sw_hweight8
   synchronize_net
   synchronize_rcu
-  system_wq
+  system_percpu_wq
   timer_delete
   timer_delete_sync
+  timer_init_key
   trace_event_buffer_commit
   trace_event_buffer_reserve
   trace_event_printf
@@ -108,6 +114,7 @@
   trace_raw_output_prep
   __trace_trigger_soft_disabled
   unregister_netdevice_notifier
+  __usecs_to_jiffies
   utf8_data_table
   __warn_printk
 
@@ -116,14 +123,12 @@
   bpf_trace_run7
   bpf_trace_run8
   cancel_delayed_work
-  cancel_delayed_work_sync
   class_register
   class_unregister
   _ctype
+  debugfs_change_name
   debugfs_remove
-  debugfs_rename
-  delayed_work_timer_fn
-  __dev_change_net_namespace
+  dev_change_net_namespace
   __dev_get_by_index
   dev_get_by_index
   device_add
@@ -131,7 +136,8 @@
   device_initialize
   device_rename
   dev_set_name
-  do_trace_netlink_extack
+  faux_device_create
+  faux_device_destroy
   finish_wait
   flush_delayed_work
   flush_work
@@ -163,13 +169,10 @@
   netlink_unregister_notifier
   net_ns_type_operations
   nla_find
-  nla_put_64bit
   nla_reserve
   __nla_validate
   of_find_property
   of_prop_next_u32
-  platform_device_register_full
-  platform_device_unregister
   prepare_to_wait_event
   put_device
   __put_net
@@ -214,6 +217,7 @@
   arc4_crypt
   arc4_setkey
   bitmap_free
+  __bitmap_subset
   bitmap_zalloc
   call_rcu
   __cpu_possible_mask
@@ -229,8 +233,8 @@
   __crypto_memneq
   crypto_shash_digest
   crypto_shash_finup
+  crypto_shash_init
   crypto_shash_setkey
-  crypto_shash_update
   crypto_skcipher_decrypt
   crypto_skcipher_encrypt
   crypto_skcipher_setkey
@@ -250,7 +254,8 @@
   free_netdev
   free_percpu
   get_random_u16
-  hrtimer_init
+  gro_receive_skb
+  hrtimer_setup
   __hw_addr_init
   __hw_addr_sync
   __hw_addr_unsync
@@ -264,18 +269,17 @@
   kernel_param_unlock
   kfree_skb_list_reason
   __kmalloc_large_noprof
-  ktime_get
   ktime_get_seconds
   ktime_get_with_offset
+  kunit_hooks
+  kunit_running
   kvfree
   __kvmalloc_node_noprof
-  napi_gro_receive
   netdev_info
   netdev_set_default_ethtool_ops
   netif_carrier_off
   netif_carrier_on
   netif_receive_skb_list
-  net_ratelimit
   pcpu_alloc_noprof
   __per_cpu_offset
   preempt_schedule
@@ -317,23 +321,35 @@
   tasklet_unlock_wait
   unregister_inet6addr_notifier
   unregister_inetaddr_notifier
-  __usecs_to_jiffies
 
 # required by wonder.ko
+  __arch_copy_from_user
   __auxiliary_driver_register
   auxiliary_driver_unregister
-  debugfs_create_file
+  __check_object_size
+  debugfs_create_bool
+  debugfs_create_file_full
+  debugfs_create_u32
   debugfs_lookup_and_remove
   dev_get_by_name
-  kstrtobool_from_user
+  dev_set_mtu
+  mac_pton
+  msleep
+  netdev_core_stats_inc
   netdev_rx_handler_register
   netdev_rx_handler_unregister
-  noop_llseek
+  seq_hex_dump
   seq_lseek
   seq_printf
   seq_read
-  simple_open
+  seq_write
   single_open
   single_release
+  validate_usercopy_range
   vfree
   vzalloc_noprof
+
+# preserved by --additions-only
+  kstrtobool_from_user
+  noop_llseek
+  simple_open

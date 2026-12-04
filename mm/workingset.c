@@ -16,8 +16,8 @@
 #include <linux/dax.h>
 #include <linux/fs.h>
 #include <linux/mm.h>
-#include "internal.h"
 #include <trace/hooks/mm.h>
+#include "internal.h"
 
 /*
  *		Double CLOCK lists
@@ -228,9 +228,52 @@ static void unpack_shadow(void *shadow, int *memcgidp, pg_data_t **pgdat,
 	*workingsetp = workingset;
 }
 
+/*
+ * Classic LRU stores the id of the memcg whose reclaim caused the eviction in
+ * the shadow entry. Anything but the root memcg means the folio was evicted
+ * by memcg reclaim rather than by global reclaim.
+ */
+static bool shadow_memcg_reclaim(void *shadow)
+{
+#ifdef CONFIG_MEMCG
+	unsigned long eviction;
+	pg_data_t *pgdat;
+	bool workingset;
+	int memcgid;
+
+	if (mem_cgroup_disabled())
+		return false;
+
+	unpack_shadow(shadow, &memcgid, &pgdat, &eviction, &workingset);
+
+	return memcgid != mem_cgroup_id(root_mem_cgroup);
+#else
+	return false;
+#endif
+}
+
+static inline void mod_lruvec_state_cond(struct lruvec *lruvec,
+					 enum node_stat_item idx, int val,
+					 bool memcg_only)
+{
+	if (memcg_only)
+		mod_lruvec_state_memcg_only(lruvec, idx, val);
+	else
+		mod_lruvec_state(lruvec, idx, val);
+}
+
 #ifdef CONFIG_LRU_GEN
 
-static void *lru_gen_eviction(struct folio *folio)
+/*
+ * MGLRU stores the id of the memcg owning the folio in the shadow entry, not
+ * the one whose reclaim caused the eviction. Use the lowest bit of the token
+ * to record whether the folio was evicted by memcg reclaim.
+ */
+#define LRU_GEN_MEMCG_RECLAIM_WIDTH	1
+#define LRU_GEN_TOKEN_SHIFT	(LRU_REFS_WIDTH + LRU_GEN_MEMCG_RECLAIM_WIDTH)
+
+static void *lru_gen_eviction(struct folio *folio,
+			      struct mem_cgroup *target_memcg)
 {
 	int hist;
 	unsigned long token;
@@ -244,13 +287,15 @@ static void *lru_gen_eviction(struct folio *folio)
 	int tier = lru_tier_from_refs(refs, workingset);
 	struct mem_cgroup *memcg = folio_memcg(folio);
 	struct pglist_data *pgdat = folio_pgdat(folio);
+	bool memcg_reclaim = target_memcg && !mem_cgroup_is_root(target_memcg);
 
-	BUILD_BUG_ON(LRU_GEN_WIDTH + LRU_REFS_WIDTH > BITS_PER_LONG - EVICTION_SHIFT);
+	BUILD_BUG_ON(LRU_GEN_WIDTH + LRU_GEN_TOKEN_SHIFT > BITS_PER_LONG - EVICTION_SHIFT);
 
 	lruvec = mem_cgroup_lruvec(memcg, pgdat);
 	lrugen = &lruvec->lrugen;
 	min_seq = READ_ONCE(lrugen->min_seq[type]);
 	token = (min_seq << LRU_REFS_WIDTH) | max(refs - 1, 0);
+	token = (token << LRU_GEN_MEMCG_RECLAIM_WIDTH) | memcg_reclaim;
 
 	hist = lru_hist_from_seq(min_seq);
 	atomic_long_add(delta, &lrugen->evicted[hist][type][tier]);
@@ -276,9 +321,9 @@ static bool lru_gen_test_recent(void *shadow, struct lruvec **lruvec,
 	*lruvec = mem_cgroup_lruvec(memcg, pgdat);
 
 	max_seq = READ_ONCE((*lruvec)->lrugen.max_seq);
-	max_seq &= EVICTION_MASK >> LRU_REFS_WIDTH;
+	max_seq &= EVICTION_MASK >> LRU_GEN_TOKEN_SHIFT;
 
-	return abs_diff(max_seq, *token >> LRU_REFS_WIDTH) < MAX_NR_GENS;
+	return abs_diff(max_seq, *token >> LRU_GEN_TOKEN_SHIFT) < MAX_NR_GENS;
 }
 
 static void lru_gen_refault(struct folio *folio, void *shadow)
@@ -291,6 +336,7 @@ static void lru_gen_refault(struct folio *folio, void *shadow)
 	struct lru_gen_folio *lrugen;
 	int type = folio_is_file_lru(folio);
 	int delta = folio_nr_pages(folio);
+	bool skip_global_acct;
 
 	rcu_read_lock();
 
@@ -298,7 +344,21 @@ static void lru_gen_refault(struct folio *folio, void *shadow)
 	if (lruvec != folio_lruvec(folio))
 		goto unlock;
 
-	mod_lruvec_state(lruvec, WORKINGSET_REFAULT_BASE + type, delta);
+	if (token & (BIT(LRU_GEN_MEMCG_RECLAIM_WIDTH) - 1)) {
+		/*
+		 * Refault is caused by memcg reclaim. By default do not
+		 * account it as a global refault. Memcg counters are always
+		 * updated.
+		 */
+		skip_global_acct = true;
+		trace_android_vh_workingset_memcg_refault_skip_account(folio,
+					lruvec, &skip_global_acct);
+	} else {
+		skip_global_acct = false;
+	}
+	mod_lruvec_state_cond(lruvec, WORKINGSET_REFAULT_BASE + type, delta,
+			      skip_global_acct);
+	token >>= LRU_GEN_MEMCG_RECLAIM_WIDTH;
 
 	if (!recent)
 		goto unlock;
@@ -313,20 +373,23 @@ static void lru_gen_refault(struct folio *folio, void *shadow)
 
 	/* see folio_add_lru() where folio_set_active() will be called */
 	if (lru_gen_in_fault())
-		mod_lruvec_state(lruvec, WORKINGSET_ACTIVATE_BASE + type, delta);
+		mod_lruvec_state_cond(lruvec, WORKINGSET_ACTIVATE_BASE + type,
+				      delta, skip_global_acct);
 
 	if (workingset) {
 		folio_set_workingset(folio);
-		mod_lruvec_state(lruvec, WORKINGSET_RESTORE_BASE + type, delta);
+		mod_lruvec_state_cond(lruvec, WORKINGSET_RESTORE_BASE + type,
+				      delta, skip_global_acct);
 	} else
-		set_mask_bits(&folio->flags, LRU_REFS_MASK, (refs - 1UL) << LRU_REFS_PGOFF);
+		set_mask_bits(&folio->flags.f, LRU_REFS_MASK, (refs - 1UL) << LRU_REFS_PGOFF);
 unlock:
 	rcu_read_unlock();
 }
 
 #else /* !CONFIG_LRU_GEN */
 
-static void *lru_gen_eviction(struct folio *folio)
+static void *lru_gen_eviction(struct folio *folio,
+			      struct mem_cgroup *target_memcg)
 {
 	return NULL;
 }
@@ -392,7 +455,7 @@ void *workingset_eviction(struct folio *folio, struct mem_cgroup *target_memcg)
 	VM_BUG_ON_FOLIO(!folio_test_locked(folio), folio);
 
 	if (lru_gen_enabled())
-		return lru_gen_eviction(folio);
+		return lru_gen_eviction(folio, target_memcg);
 
 	lruvec = mem_cgroup_lruvec(target_memcg, pgdat);
 	/* XXX: target_memcg can be NULL, go through lruvec */
@@ -538,11 +601,13 @@ void workingset_refault(struct folio *folio, void *shadow)
 	struct pglist_data *pgdat;
 	struct mem_cgroup *memcg;
 	struct lruvec *lruvec;
+	bool skip_global_acct;
 	bool workingset;
 	long nr;
 
-	trace_android_vh_count_workingset_refault(folio);
 	VM_BUG_ON_FOLIO(!folio_test_locked(folio), folio);
+
+	trace_android_vh_count_workingset_refault(folio);
 	if (lru_gen_enabled()) {
 		lru_gen_refault(folio, shadow);
 		return;
@@ -562,7 +627,21 @@ void workingset_refault(struct folio *folio, void *shadow)
 	pgdat = folio_pgdat(folio);
 	lruvec = mem_cgroup_lruvec(memcg, pgdat);
 
-	mod_lruvec_state(lruvec, WORKINGSET_REFAULT_BASE + file, nr);
+	if (shadow_memcg_reclaim(shadow)) {
+		/*
+		 * Refault is caused by memcg reclaim. By default do not
+		 * account it as a global refault. Memcg counters are always
+		 * updated.
+		 */
+		skip_global_acct = true;
+		trace_android_vh_workingset_memcg_refault_skip_account(folio,
+					lruvec, &skip_global_acct);
+	} else {
+		skip_global_acct = false;
+	}
+
+	mod_lruvec_state_cond(lruvec, WORKINGSET_REFAULT_BASE + file, nr,
+			      skip_global_acct);
 
 	if (!workingset_test_recent(shadow, file, &workingset, true))
 		return;
@@ -570,7 +649,8 @@ void workingset_refault(struct folio *folio, void *shadow)
 	folio_set_active(folio);
 	trace_android_vh_workingset_active(folio);
 	workingset_age_nonresident(lruvec, nr);
-	mod_lruvec_state(lruvec, WORKINGSET_ACTIVATE_BASE + file, nr);
+	mod_lruvec_state_cond(lruvec, WORKINGSET_ACTIVATE_BASE + file, nr,
+			      skip_global_acct);
 
 	/* Folio was active prior to eviction */
 	if (workingset) {
@@ -580,7 +660,8 @@ void workingset_refault(struct folio *folio, void *shadow)
 		 * putback
 		 */
 		lru_note_cost_refault(folio);
-		mod_lruvec_state(lruvec, WORKINGSET_RESTORE_BASE + file, nr);
+		mod_lruvec_state_cond(lruvec, WORKINGSET_RESTORE_BASE + file,
+				      nr, skip_global_acct);
 	}
 }
 
@@ -590,22 +671,12 @@ void workingset_refault(struct folio *folio, void *shadow)
  */
 void workingset_activation(struct folio *folio)
 {
-	struct mem_cgroup *memcg;
-
-	rcu_read_lock();
 	/*
 	 * Filter non-memcg pages here, e.g. unmap can call
 	 * mark_page_accessed() on VDSO pages.
-	 *
-	 * XXX: See workingset_refault() - this should return
-	 * root_mem_cgroup even for !CONFIG_MEMCG.
 	 */
-	memcg = folio_memcg_rcu(folio);
-	if (!mem_cgroup_disabled() && !memcg)
-		goto out;
-	workingset_age_nonresident(folio_lruvec(folio), folio_nr_pages(folio));
-out:
-	rcu_read_unlock();
+	if (mem_cgroup_disabled() || folio_memcg_charged(folio))
+		workingset_age_nonresident(folio_lruvec(folio), folio_nr_pages(folio));
 }
 
 /*
@@ -624,7 +695,6 @@ struct list_lru shadow_nodes;
 
 void workingset_update_node(struct xa_node *node)
 {
-	struct address_space *mapping;
 	struct page *page = virt_to_page(node);
 
 	/*
@@ -635,8 +705,7 @@ void workingset_update_node(struct xa_node *node)
 	 * already where they should be. The list_empty() test is safe
 	 * as node->private_list is protected by the i_pages lock.
 	 */
-	mapping = container_of(node->array, struct address_space, i_pages);
-	lockdep_assert_held(&mapping->i_pages.xa_lock);
+	lockdep_assert_held(&node->array->xa_lock);
 
 	if (node->count && node->count == node->nr_values) {
 		if (list_empty(&node->private_list)) {
@@ -720,8 +789,7 @@ static unsigned long count_shadow_nodes(struct shrinker *shrinker,
 
 static enum lru_status shadow_lru_isolate(struct list_head *item,
 					  struct list_lru_one *lru,
-					  spinlock_t *lru_lock,
-					  void *arg) __must_hold(lru_lock)
+					  void *arg) __must_hold(lru->lock)
 {
 	struct xa_node *node = container_of(item, struct xa_node, private_list);
 	struct address_space *mapping;
@@ -730,20 +798,20 @@ static enum lru_status shadow_lru_isolate(struct list_head *item,
 	/*
 	 * Page cache insertions and deletions synchronously maintain
 	 * the shadow node LRU under the i_pages lock and the
-	 * lru_lock.  Because the page cache tree is emptied before
-	 * the inode can be destroyed, holding the lru_lock pins any
+	 * &lru->lock. Because the page cache tree is emptied before
+	 * the inode can be destroyed, holding the &lru->lock pins any
 	 * address_space that has nodes on the LRU.
 	 *
 	 * We can then safely transition to the i_pages lock to
 	 * pin only the address_space of the particular node we want
-	 * to reclaim, take the node off-LRU, and drop the lru_lock.
+	 * to reclaim, take the node off-LRU, and drop the &lru->lock.
 	 */
 
 	mapping = container_of(node->array, struct address_space, i_pages);
 
 	/* Coming from the list, invert the lock order */
 	if (!xa_trylock(&mapping->i_pages)) {
-		spin_unlock_irq(lru_lock);
+		spin_unlock_irq(&lru->lock);
 		ret = LRU_RETRY;
 		goto out;
 	}
@@ -752,7 +820,7 @@ static enum lru_status shadow_lru_isolate(struct list_head *item,
 	if (mapping->host != NULL) {
 		if (!spin_trylock(&mapping->host->i_lock)) {
 			xa_unlock(&mapping->i_pages);
-			spin_unlock_irq(lru_lock);
+			spin_unlock_irq(&lru->lock);
 			ret = LRU_RETRY;
 			goto out;
 		}
@@ -761,7 +829,7 @@ static enum lru_status shadow_lru_isolate(struct list_head *item,
 	list_lru_isolate(lru, item);
 	__dec_node_page_state(virt_to_page(node), WORKINGSET_NODES);
 
-	spin_unlock(lru_lock);
+	spin_unlock(&lru->lock);
 
 	/*
 	 * The nodes should only contain one or more shadow entries,
@@ -785,7 +853,6 @@ out_invalid:
 	ret = LRU_REMOVED_RETRY;
 out:
 	cond_resched();
-	spin_lock_irq(lru_lock);
 	return ret;
 }
 
@@ -831,8 +898,8 @@ static int __init workingset_init(void)
 	if (!workingset_shadow_shrinker)
 		goto err;
 
-	ret = __list_lru_init(&shadow_nodes, true, &shadow_nodes_key,
-			      workingset_shadow_shrinker);
+	ret = list_lru_init_memcg_key(&shadow_nodes, workingset_shadow_shrinker,
+				      &shadow_nodes_key);
 	if (ret)
 		goto err_list_lru;
 

@@ -19,11 +19,9 @@
 #include "dm-audit.h"
 #include <linux/module.h>
 #include <linux/reboot.h>
-#include <linux/scatterlist.h>
 #include <linux/string.h>
 #include <linux/jump_label.h>
 #include <linux/security.h>
-#include <trace/hooks/dmv_debug.h>
 
 #define DM_MSG_PREFIX			"verity"
 
@@ -61,9 +59,6 @@ static unsigned int dm_verity_use_bh_bytes[4] = {
 module_param_array_named(use_bh_bytes, dm_verity_use_bh_bytes, uint, NULL, 0644);
 
 static DEFINE_STATIC_KEY_FALSE(use_bh_wq_enabled);
-
-/* Is at least one dm-verity instance using ahash_tfm instead of shash_tfm? */
-static DEFINE_STATIC_KEY_FALSE(ahash_enabled);
 
 struct dm_verity_prefetch_work {
 	struct work_struct work;
@@ -119,139 +114,40 @@ static sector_t verity_position_at_level(struct dm_verity *v, sector_t block,
 	return block >> (level * v->hash_per_block_bits);
 }
 
-static int verity_ahash_update(struct dm_verity *v, struct ahash_request *req,
-				const u8 *data, size_t len,
-				struct crypto_wait *wait)
-{
-	struct scatterlist sg;
-
-	if (likely(!is_vmalloc_addr(data))) {
-		sg_init_one(&sg, data, len);
-		ahash_request_set_crypt(req, &sg, NULL, len);
-		return crypto_wait_req(crypto_ahash_update(req), wait);
-	}
-
-	do {
-		int r;
-		size_t this_step = min_t(size_t, len, PAGE_SIZE - offset_in_page(data));
-
-		flush_kernel_vmap_range((void *)data, this_step);
-		sg_init_table(&sg, 1);
-		sg_set_page(&sg, vmalloc_to_page(data), this_step, offset_in_page(data));
-		ahash_request_set_crypt(req, &sg, NULL, this_step);
-		r = crypto_wait_req(crypto_ahash_update(req), wait);
-		if (unlikely(r))
-			return r;
-		data += this_step;
-		len -= this_step;
-	} while (len);
-
-	return 0;
-}
-
-/*
- * Wrapper for crypto_ahash_init, which handles verity salting.
- */
-static int verity_ahash_init(struct dm_verity *v, struct ahash_request *req,
-				struct crypto_wait *wait, bool may_sleep)
-{
-	int r;
-
-	ahash_request_set_tfm(req, v->ahash_tfm);
-	ahash_request_set_callback(req,
-		may_sleep ? CRYPTO_TFM_REQ_MAY_SLEEP | CRYPTO_TFM_REQ_MAY_BACKLOG : 0,
-		crypto_req_done, (void *)wait);
-	crypto_init_wait(wait);
-
-	r = crypto_wait_req(crypto_ahash_init(req), wait);
-
-	if (unlikely(r < 0)) {
-		if (r != -ENOMEM)
-			DMERR("crypto_ahash_init failed: %d", r);
-		return r;
-	}
-
-	if (likely(v->salt_size && (v->version >= 1)))
-		r = verity_ahash_update(v, req, v->salt, v->salt_size, wait);
-
-	return r;
-}
-
-static int verity_ahash_final(struct dm_verity *v, struct ahash_request *req,
-			      u8 *digest, struct crypto_wait *wait)
-{
-	int r;
-
-	if (unlikely(v->salt_size && (!v->version))) {
-		r = verity_ahash_update(v, req, v->salt, v->salt_size, wait);
-
-		if (r < 0) {
-			DMERR("%s failed updating salt: %d", __func__, r);
-			goto out;
-		}
-	}
-
-	ahash_request_set_crypt(req, NULL, digest, 0);
-	r = crypto_wait_req(crypto_ahash_final(req), wait);
-out:
-	return r;
-}
-
-static int verity_ahash(struct dm_verity *v, struct dm_verity_io *io,
-			const u8 *data, size_t len, u8 *digest, bool may_sleep)
-{
-	struct ahash_request *req = verity_io_hash_req(v, io);
-	struct crypto_wait wait;
-
-	return verity_ahash_init(v, req, &wait, may_sleep) ?:
-	       verity_ahash_update(v, req, data, len, &wait) ?:
-	       verity_ahash_final(v, req, digest, &wait);
-}
-
 int verity_hash(struct dm_verity *v, struct dm_verity_io *io,
-		const u8 *data, size_t len, u8 *digest, bool may_sleep)
+		const u8 *data, size_t len, u8 *digest)
 {
+	struct shash_desc *desc;
 	int r;
 
-	if (static_branch_unlikely(&ahash_enabled) && !v->shash_tfm) {
-		r = verity_ahash(v, io, data, len, digest, may_sleep);
-	} else {
-		struct shash_desc *desc = verity_io_hash_req(v, io);
+	if (likely(v->use_sha256_lib)) {
+		struct sha256_ctx *ctx = &io->hash_ctx.sha256;
 
-		desc->tfm = v->shash_tfm;
-		r = crypto_shash_import(desc, v->initial_hashstate) ?:
+		/*
+		 * Fast path using SHA-256 library.  This is enabled only for
+		 * verity version 1, where the salt is at the beginning.
+		 */
+		*ctx = *v->initial_hashstate.sha256;
+		sha256_update(ctx, data, len);
+		sha256_final(ctx, digest);
+		return 0;
+	}
+
+	desc = &io->hash_ctx.shash;
+	desc->tfm = v->shash_tfm;
+	if (unlikely(v->initial_hashstate.shash == NULL)) {
+		/* Version 0: salt at end */
+		r = crypto_shash_init(desc) ?:
+		    crypto_shash_update(desc, data, len) ?:
+		    crypto_shash_update(desc, v->salt, v->salt_size) ?:
+		    crypto_shash_final(desc, digest);
+	} else {
+		/* Version 1: salt at beginning */
+		r = crypto_shash_import(desc, v->initial_hashstate.shash) ?:
 		    crypto_shash_finup(desc, data, len, digest);
 	}
 	if (unlikely(r))
 		DMERR("Error hashing block: %d", r);
-	return r;
-}
-
-static int verity_hash_mb(struct dm_verity *v, struct dm_verity_io *io,
-			  const u8 *data[], size_t len, u8 *digests[],
-			  int num_blocks)
-{
-	int r = 0;
-
-	if (static_branch_unlikely(&ahash_enabled) && !v->shash_tfm) {
-		int i;
-
-		/* Note: in practice num_blocks is always 1 in this case. */
-		for (i = 0; i < num_blocks; i++) {
-			r = verity_ahash(v, io, data[i], len, digests[i],
-					 !io->in_bh);
-			if (r)
-				break;
-		}
-	} else {
-		struct shash_desc *desc = verity_io_hash_req(v, io);
-
-		desc->tfm = v->shash_tfm;
-		r = crypto_shash_import(desc, v->initial_hashstate) ?:
-		    crypto_shash_finup_mb(desc, data, len, digests, num_blocks);
-	}
-	if (unlikely(r))
-		DMERR("Error hashing blocks: %d", r);
 	return r;
 }
 
@@ -386,7 +282,7 @@ static int verity_verify_level(struct dm_verity *v, struct dm_verity_io *io,
 		}
 	} else {
 		data = dm_bufio_read_with_ioprio(v->bufio, hash_block,
-						&buf, bio_prio(bio));
+						&buf, bio->bi_ioprio);
 	}
 
 	if (IS_ERR(data)) {
@@ -417,7 +313,7 @@ static int verity_verify_level(struct dm_verity *v, struct dm_verity_io *io,
 		}
 
 		r = verity_hash(v, io, data, 1 << v->hash_dev_block_bits,
-				io->tmp_digest, !io->in_bh);
+				io->tmp_digest);
 		if (unlikely(r < 0))
 			goto release_ret_r;
 
@@ -431,41 +327,20 @@ static int verity_verify_level(struct dm_verity *v, struct dm_verity_io *io,
 			 */
 			r = -EAGAIN;
 			goto release_ret_r;
-		} else {
-			trace_android_vh_handle_metadata_error(
-				v->data_dev->name, hash_block,
-				data, 1U << v->hash_dev_block_bits,
-				want_digest, io->tmp_digest, v->digest_size,
-				v->salt, v->salt_size,
-				DMV_ERROR_EVENT_PRE_FEC);
-			if (verity_fec_decode(v, io, DM_VERITY_BLOCK_TYPE_METADATA,
-					      want_digest, hash_block, data) == 0) {
-				trace_android_vh_handle_add_fec_mismatch_blks(
-					hash_block, v->data_dev->name);
-				aux->hash_verified = 1;
-				goto metadata_recovered;
-			}
-			trace_android_vh_handle_metadata_error(
-				v->data_dev->name, hash_block,
-				data, 1U << v->hash_dev_block_bits,
-				want_digest, io->tmp_digest, v->digest_size,
-				v->salt, v->salt_size,
-				DMV_ERROR_EVENT_FEC_FAILED);
-			if (verity_handle_err(v,
-					DM_VERITY_BLOCK_TYPE_METADATA,
-					hash_block)) {
-				struct bio *bio;
-
-				io->had_mismatch = true;
-				bio = dm_bio_from_per_bio_data(io, v->ti->per_io_data_size);
-				dm_audit_log_bio(DM_MSG_PREFIX, "verify-metadata", bio,
-						block, 0);
-				r = -EIO;
-				goto release_ret_r;
-			}
+		} else if (verity_fec_decode(v, io, DM_VERITY_BLOCK_TYPE_METADATA,
+					     want_digest, hash_block, data) == 0)
+			aux->hash_verified = 1;
+		else if (verity_handle_err(v,
+					   DM_VERITY_BLOCK_TYPE_METADATA,
+					   hash_block)) {
+			struct bio *bio;
+			io->had_mismatch = true;
+			bio = dm_bio_from_per_bio_data(io, v->ti->per_io_data_size);
+			dm_audit_log_bio(DM_MSG_PREFIX, "verify-metadata", bio,
+					 block, 0);
+			r = -EIO;
+			goto release_ret_r;
 		}
-metadata_recovered:
-		;
 	}
 
 release_ok:
@@ -534,7 +409,7 @@ static noinline int verity_recheck(struct dm_verity *v, struct dm_verity_io *io,
 		goto free_ret;
 
 	r = verity_hash(v, io, buffer, 1 << v->data_dev_block_bits,
-			io->tmp_digest, true);
+			io->tmp_digest);
 	if (unlikely(r))
 		goto free_ret;
 
@@ -572,25 +447,12 @@ static int verity_handle_data_hash_mismatch(struct dm_verity *v,
 			set_bit(blkno, v->validated_blocks);
 		return 0;
 	}
-	trace_android_vh_handle_data_error(
-		v->data_dev->name, blkno,
-		data, 1U << v->data_dev_block_bits,
-		want_digest, block->real_digest, v->digest_size,
-		v->salt, v->salt_size,
-		DMV_ERROR_EVENT_PRE_FEC);
 	if (verity_fec_decode(v, io, DM_VERITY_BLOCK_TYPE_DATA, want_digest,
-			      blkno, data) == 0) {
-		trace_android_vh_handle_add_fec_mismatch_blks(blkno, v->data_dev->name);
+			      blkno, data) == 0)
 		return 0;
-	}
 	if (bio->bi_status)
 		return -EIO; /* Error correction failed; Just return error */
-	trace_android_vh_handle_data_error(
-		v->data_dev->name, blkno,
-		data, 1U << v->data_dev_block_bits,
-		want_digest, io->tmp_digest, v->digest_size,
-		v->salt, v->salt_size,
-		DMV_ERROR_EVENT_FEC_FAILED);
+
 	if (verity_handle_err(v, DM_VERITY_BLOCK_TYPE_DATA, blkno)) {
 		io->had_mismatch = true;
 		dm_audit_log_bio(DM_MSG_PREFIX, "verify-data", bio, blkno, 0);
@@ -614,20 +476,25 @@ static int verity_verify_pending_blocks(struct dm_verity *v,
 					struct dm_verity_io *io,
 					struct bio *bio)
 {
-	const u8 *data[DM_VERITY_MAX_PENDING_DATA_BLOCKS];
-	u8 *real_digests[DM_VERITY_MAX_PENDING_DATA_BLOCKS];
-	int i;
-	int r;
+	const unsigned int block_size = 1 << v->data_dev_block_bits;
+	int i, r;
 
-	for (i = 0; i < io->num_pending; i++) {
-		data[i] = io->pending_blocks[i].data;
-		real_digests[i] = io->pending_blocks[i].real_digest;
+	if (io->num_pending == 2) {
+		/* num_pending == 2 implies that the algorithm is SHA-256 */
+		sha256_finup_2x(v->initial_hashstate.sha256,
+				io->pending_blocks[0].data,
+				io->pending_blocks[1].data, block_size,
+				io->pending_blocks[0].real_digest,
+				io->pending_blocks[1].real_digest);
+	} else {
+		for (i = 0; i < io->num_pending; i++) {
+			r = verity_hash(v, io, io->pending_blocks[i].data,
+					block_size,
+					io->pending_blocks[i].real_digest);
+			if (unlikely(r))
+				return r;
+		}
 	}
-
-	r = verity_hash_mb(v, io, data, 1 << v->data_dev_block_bits,
-			   real_digests, io->num_pending);
-	if (unlikely(r))
-		return r;
 
 	for (i = 0; i < io->num_pending; i++) {
 		struct pending_block *block = &io->pending_blocks[i];
@@ -653,6 +520,7 @@ static int verity_verify_io(struct dm_verity_io *io)
 {
 	struct dm_verity *v = io->v;
 	const unsigned int block_size = 1 << v->data_dev_block_bits;
+	const int max_pending = v->use_sha256_finup_2x ? 2 : 1;
 	struct bvec_iter iter_copy;
 	struct bvec_iter *iter;
 	struct bio *bio = dm_bio_from_per_bio_data(io, v->ti->per_io_data_size);
@@ -680,10 +548,8 @@ static int verity_verify_io(struct dm_verity_io *io)
 		void *data;
 
 		if (v->validated_blocks && bio->bi_status == BLK_STS_OK &&
-		    likely(test_bit(blkno, v->validated_blocks))) {
-			trace_android_vh_handle_add_skipped_blks(NULL);
+		    likely(test_bit(blkno, v->validated_blocks)))
 			continue;
-		}
 
 		block = &io->pending_blocks[io->num_pending];
 
@@ -718,7 +584,7 @@ static int verity_verify_io(struct dm_verity_io *io)
 		}
 		block->data = data;
 		block->blkno = blkno;
-		if (++io->num_pending == v->mb_max_msgs) {
+		if (++io->num_pending == max_pending) {
 			r = verity_verify_pending_blocks(v, io, bio);
 			if (unlikely(r))
 				goto error;
@@ -869,8 +735,8 @@ static void verity_prefetch_io(struct work_struct *work)
 
 			hash_block_start &= ~(sector_t)(cluster - 1);
 			hash_block_end |= cluster - 1;
-			if (unlikely(hash_block_end >= v->hash_blocks))
-				hash_block_end = v->hash_blocks - 1;
+			if (unlikely(hash_block_end >= v->hash_end))
+				hash_block_end = v->hash_end - 1;
 		}
 no_prefetch_cluster:
 		dm_bufio_prefetch_with_ioprio(v->bufio, hash_block_start,
@@ -948,15 +814,13 @@ static int verity_map(struct dm_target *ti, struct bio *bio)
 	io->n_blocks = bio->bi_iter.bi_size >> v->data_dev_block_bits;
 	io->had_mismatch = false;
 
-	trace_android_vh_handle_add_blks_map(io->n_blocks, v->data_dev->name);
-
 	bio->bi_end_io = verity_end_io;
 	bio->bi_private = io;
 	io->iter = bio->bi_iter;
 
 	verity_fec_init_io(io);
 
-	verity_submit_prefetch(v, io, bio_prio(bio));
+	verity_submit_prefetch(v, io, bio->bi_ioprio);
 
 	submit_bio_noacct(bio);
 
@@ -1124,7 +988,9 @@ static void verity_status(struct dm_target *ti, status_type_t type,
 	}
 }
 
-static int verity_prepare_ioctl(struct dm_target *ti, struct block_device **bdev)
+static int verity_prepare_ioctl(struct dm_target *ti, struct block_device **bdev,
+				unsigned int cmd, unsigned long arg,
+				bool *forward)
 {
 	struct dm_verity *v = ti->private;
 
@@ -1213,17 +1079,12 @@ static void verity_dtr(struct dm_target *ti)
 
 	kvfree(v->validated_blocks);
 	kfree(v->salt);
-	kfree(v->initial_hashstate);
+	kfree(v->initial_hashstate.shash);
 	kfree(v->root_digest);
 	kfree(v->zero_digest);
 	verity_free_sig(v);
 
-	if (v->ahash_tfm) {
-		static_branch_dec(&ahash_enabled);
-		crypto_free_ahash(v->ahash_tfm);
-	} else {
-		crypto_free_shash(v->shash_tfm);
-	}
+	crypto_free_shash(v->shash_tfm);
 
 	kfree(v->alg_name);
 
@@ -1283,7 +1144,7 @@ static int verity_alloc_zero_digest(struct dm_verity *v)
 	if (!v->zero_digest)
 		return r;
 
-	io = kmalloc(sizeof(*io) + v->hash_reqsize, GFP_KERNEL);
+	io = kmalloc(v->ti->per_io_data_size, GFP_KERNEL);
 
 	if (!io)
 		return r; /* verity_dtr will free zero_digest */
@@ -1294,7 +1155,7 @@ static int verity_alloc_zero_digest(struct dm_verity *v)
 		goto out;
 
 	r = verity_hash(v, io, zero_data, 1 << v->data_dev_block_bits,
-			v->zero_digest, true);
+			v->zero_digest);
 
 out:
 	kfree(io);
@@ -1452,9 +1313,7 @@ static int verity_parse_opt_args(struct dm_arg_set *as, struct dm_verity *v,
 static int verity_setup_hash_alg(struct dm_verity *v, const char *alg_name)
 {
 	struct dm_target *ti = v->ti;
-	struct crypto_ahash *ahash;
-	struct crypto_shash *shash = NULL;
-	const char *driver_name;
+	struct crypto_shash *shash;
 
 	v->alg_name = kstrdup(alg_name, GFP_KERNEL);
 	if (!v->alg_name) {
@@ -1462,58 +1321,32 @@ static int verity_setup_hash_alg(struct dm_verity *v, const char *alg_name)
 		return -ENOMEM;
 	}
 
-	/*
-	 * Allocate the hash transformation object that this dm-verity instance
-	 * will use.  The vast majority of dm-verity users use CPU-based
-	 * hashing, so when possible use the shash API to minimize the crypto
-	 * API overhead, especially when multibuffer hashing is used.  If the
-	 * ahash API resolves to a different driver (likely an off-CPU hardware
-	 * offload), use ahash instead.  Also use ahash if the obsolete
-	 * dm-verity format with the appended salt is being used, so that quirk
-	 * only needs to be handled in one place.
-	 */
-	ahash = crypto_alloc_ahash(alg_name, 0,
-				   v->use_bh_wq ? CRYPTO_ALG_ASYNC : 0);
-	if (IS_ERR(ahash)) {
+	shash = crypto_alloc_shash(alg_name, 0, 0);
+	if (IS_ERR(shash)) {
 		ti->error = "Cannot initialize hash function";
-		return PTR_ERR(ahash);
+		return PTR_ERR(shash);
 	}
-	driver_name = crypto_ahash_driver_name(ahash);
-	if (v->version >= 1 /* salt prepended, not appended? */) {
-		shash = crypto_alloc_shash(alg_name, 0, 0);
-		if (!IS_ERR(shash) &&
-		    strcmp(crypto_shash_driver_name(shash), driver_name) != 0) {
-			/*
-			 * ahash gave a different driver than shash, so probably
-			 * this is a case of real hardware offload.  Use ahash.
-			 */
-			crypto_free_shash(shash);
-			shash = NULL;
-		}
-	}
-	if (!IS_ERR_OR_NULL(shash)) {
-		crypto_free_ahash(ahash);
-		ahash = NULL;
-		v->shash_tfm = shash;
-		v->digest_size = crypto_shash_digestsize(shash);
-		v->hash_reqsize = sizeof(struct shash_desc) +
-				  crypto_shash_descsize(shash);
-		v->mb_max_msgs = min(crypto_shash_mb_max_msgs(shash),
-				     DM_VERITY_MAX_PENDING_DATA_BLOCKS);
-		DMINFO("%s using shash \"%s\"%s", alg_name, driver_name,
-		       v->mb_max_msgs > 1 ? " (multibuffer)" : "");
-	} else {
-		v->ahash_tfm = ahash;
-		static_branch_inc(&ahash_enabled);
-		v->digest_size = crypto_ahash_digestsize(ahash);
-		v->hash_reqsize = sizeof(struct ahash_request) +
-				  crypto_ahash_reqsize(ahash);
-		v->mb_max_msgs = 1;
-		DMINFO("%s using ahash \"%s\"", alg_name, driver_name);
-	}
+	v->shash_tfm = shash;
+	v->digest_size = crypto_shash_digestsize(shash);
 	if ((1 << v->hash_dev_block_bits) < v->digest_size * 2) {
 		ti->error = "Digest size too big";
 		return -EINVAL;
+	}
+	if (likely(v->version && strcmp(alg_name, "sha256") == 0)) {
+		/*
+		 * Fast path: use the library API for reduced overhead and
+		 * interleaved hashing support.
+		 */
+		v->use_sha256_lib = true;
+		if (sha256_finup_2x_is_optimized())
+			v->use_sha256_finup_2x = true;
+		ti->per_io_data_size =
+			offsetofend(struct dm_verity_io, hash_ctx.sha256);
+	} else {
+		/* Fallback case: use the generic crypto API. */
+		ti->per_io_data_size =
+			offsetofend(struct dm_verity_io, hash_ctx.shash) +
+			crypto_shash_descsize(shash);
 	}
 	return 0;
 }
@@ -1535,7 +1368,18 @@ static int verity_setup_salt_and_hashstate(struct dm_verity *v, const char *arg)
 			return -EINVAL;
 		}
 	}
-	if (v->shash_tfm) {
+	if (likely(v->use_sha256_lib)) {
+		/* Implies version 1: salt at beginning */
+		v->initial_hashstate.sha256 =
+			kmalloc(sizeof(struct sha256_ctx), GFP_KERNEL);
+		if (!v->initial_hashstate.sha256) {
+			ti->error = "Cannot allocate initial hash state";
+			return -ENOMEM;
+		}
+		sha256_init(v->initial_hashstate.sha256);
+		sha256_update(v->initial_hashstate.sha256,
+			      v->salt, v->salt_size);
+	} else if (v->version) { /* Version 1: salt at beginning */
 		SHASH_DESC_ON_STACK(desc, v->shash_tfm);
 		int r;
 
@@ -1543,16 +1387,16 @@ static int verity_setup_salt_and_hashstate(struct dm_verity *v, const char *arg)
 		 * Compute the pre-salted hash state that can be passed to
 		 * crypto_shash_import() for each block later.
 		 */
-		v->initial_hashstate = kmalloc(
+		v->initial_hashstate.shash = kmalloc(
 			crypto_shash_statesize(v->shash_tfm), GFP_KERNEL);
-		if (!v->initial_hashstate) {
+		if (!v->initial_hashstate.shash) {
 			ti->error = "Cannot allocate initial hash state";
 			return -ENOMEM;
 		}
 		desc->tfm = v->shash_tfm;
 		r = crypto_shash_init(desc) ?:
 		    crypto_shash_update(desc, v->salt, v->salt_size) ?:
-		    crypto_shash_export(desc, v->initial_hashstate);
+		    crypto_shash_export(desc, v->initial_hashstate.shash);
 		if (r) {
 			ti->error = "Cannot set up initial hash state";
 			return r;
@@ -1710,8 +1554,6 @@ static int verity_ctr(struct dm_target *ti, unsigned int argc, char **argv)
 	argv += 10;
 	argc -= 10;
 
-	trace_android_vh_handle_get_b_info(v->data_dev->name);
-
 	/* Optional parameters */
 	if (argc) {
 		as.argc = argc;
@@ -1767,7 +1609,7 @@ static int verity_ctr(struct dm_target *ti, unsigned int argc, char **argv)
 		}
 		hash_position += s;
 	}
-	v->hash_blocks = hash_position;
+	v->hash_end = hash_position;
 
 	r = mempool_init_page_pool(&v->recheck_pool, 1, 0);
 	if (unlikely(r)) {
@@ -1786,7 +1628,7 @@ static int verity_ctr(struct dm_target *ti, unsigned int argc, char **argv)
 		goto bad;
 	}
 
-	if (dm_bufio_get_device_size(v->bufio) < v->hash_blocks) {
+	if (dm_bufio_get_device_size(v->bufio) < v->hash_end) {
 		ti->error = "Hash device is too small";
 		r = -E2BIG;
 		goto bad;
@@ -1801,14 +1643,14 @@ static int verity_ctr(struct dm_target *ti, unsigned int argc, char **argv)
 	 * will fall-back to using it for error handling (or if the bufio cache
 	 * doesn't have required hashes).
 	 */
-	v->verify_wq = alloc_workqueue("kverityd", WQ_MEM_RECLAIM | WQ_HIGHPRI, 0);
+	v->verify_wq = alloc_workqueue("kverityd",
+				       WQ_MEM_RECLAIM | WQ_HIGHPRI | WQ_PERCPU,
+				       0);
 	if (!v->verify_wq) {
 		ti->error = "Cannot allocate workqueue";
 		r = -ENOMEM;
 		goto bad;
 	}
-
-	ti->per_io_data_size = sizeof(struct dm_verity_io) + v->hash_reqsize;
 
 	r = verity_fec_ctr(v);
 	if (r)
@@ -1915,10 +1757,7 @@ static int verity_preresume(struct dm_target *ti)
 	bdev = dm_disk(dm_table_get_md(ti->table))->part0;
 	root_digest.digest = v->root_digest;
 	root_digest.digest_len = v->digest_size;
-	if (static_branch_unlikely(&ahash_enabled) && !v->shash_tfm)
-		root_digest.alg = crypto_ahash_alg_name(v->ahash_tfm);
-	else
-		root_digest.alg = crypto_shash_alg_name(v->shash_tfm);
+	root_digest.alg = crypto_shash_alg_name(v->shash_tfm);
 
 	r = security_bdev_setintegrity(bdev, LSM_INT_DMVERITY_ROOTHASH, &root_digest,
 				       sizeof(root_digest));
@@ -1944,7 +1783,7 @@ static struct target_type verity_target = {
 	.name		= "verity",
 /* Note: the LSMs depend on the singleton and immutable features */
 	.features	= DM_TARGET_SINGLETON | DM_TARGET_IMMUTABLE,
-	.version	= {1, 11, 0},
+	.version	= {1, 13, 0},
 	.module		= THIS_MODULE,
 	.ctr		= verity_ctr,
 	.dtr		= verity_dtr,

@@ -6,18 +6,14 @@
 //!
 //! Rust helpers for x86_64 page size emulation.
 
-use kernel::{bindings, jump_label, page};
+use kernel::{bindings, page};
 
 /// __page_shift is the emulated page shift.
 #[inline(always)]
 pub fn __page_shift() -> usize {
     // SAFETY: Accessing C static key
     let emulated = unsafe {
-        jump_label::static_branch_unlikely!(
-            bindings::page_shift_compat_enabled,
-            bindings::static_key_false,
-            key
-        )
+        bindings::static_key_count(&raw mut bindings::page_shift_compat_enabled.key) != 0
     };
 
     if emulated {

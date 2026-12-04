@@ -109,7 +109,7 @@ static inline int match_smc(const void *key, const void *elt)
  * Block all by default.
  * return false will allow the SMC to be forwarded.
  */
-bool filter_smc(struct user_pt_regs *regs)
+static bool filter_smc(struct user_pt_regs *regs)
 {
 	u64 smc_id = regs->regs[0];
 	/*
@@ -131,6 +131,8 @@ bool filter_smc(struct user_pt_regs *regs)
 
 	return entry->cb ? entry->cb(regs) : false;
 }
+
+int pkvm_smc_filter_hyp_init(const struct pkvm_module_ops *ops);
 
 int pkvm_smc_filter_hyp_init(const struct pkvm_module_ops *ops)
 {

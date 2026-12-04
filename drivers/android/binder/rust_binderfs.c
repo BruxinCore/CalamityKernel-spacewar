@@ -189,7 +189,7 @@ static int binderfs_binder_device_create(struct inode *ref_inode,
 	inode_lock(d_inode(root));
 
 	/* look it up */
-	dentry = lookup_one_len(req->name, root, strlen(req->name));
+	dentry = lookup_noperm(&QSTR(req->name), root);
 	if (IS_ERR(dentry)) {
 		inode_unlock(d_inode(root));
 		ret = PTR_ERR(dentry);
@@ -334,7 +334,7 @@ static int binderfs_show_options(struct seq_file *seq, struct dentry *root)
 	case binderfs_stats_mode_unset:
 		break;
 	case binderfs_stats_mode_global:
-		seq_printf(seq, ",stats=global");
+		seq_puts(seq, ",stats=global");
 		break;
 	}
 
@@ -485,7 +485,7 @@ static struct dentry *binderfs_create_dentry(struct dentry *parent,
 {
 	struct dentry *dentry;
 
-	dentry = lookup_one_len(name, parent, strlen(name));
+	dentry = lookup_noperm(&QSTR(name), parent);
 	if (IS_ERR(dentry))
 		return dentry;
 
@@ -896,3 +896,4 @@ int init_rust_binderfs(void)
 
 	return ret;
 }
+MODULE_IMPORT_NS("ANDROID_GKI_VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");

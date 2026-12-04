@@ -27,159 +27,38 @@
 #include <asm/processor.h>
 
 #include <nvhe/mem_protect.h>
-#include <nvhe/pkvm.h>
+#include <nvhe/modules.h>
 
 /* Non-VHE specific context */
 DEFINE_PER_CPU(struct kvm_host_data, kvm_host_data);
 DEFINE_PER_CPU(struct kvm_cpu_context, kvm_hyp_ctxt);
 DEFINE_PER_CPU(unsigned long, kvm_hyp_vector);
 
+struct fgt_masks hfgrtr_masks;
+struct fgt_masks hfgwtr_masks;
+struct fgt_masks hfgitr_masks;
+struct fgt_masks hdfgrtr_masks;
+struct fgt_masks hdfgwtr_masks;
+struct fgt_masks hafgrtr_masks;
+struct fgt_masks hfgrtr2_masks;
+struct fgt_masks hfgwtr2_masks;
+struct fgt_masks hfgitr2_masks;
+struct fgt_masks hdfgrtr2_masks;
+struct fgt_masks hdfgwtr2_masks;
+
 extern void kvm_nvhe_prepare_backtrace(unsigned long fp, unsigned long pc);
-extern void __pkvm_unmask_serror(void);
-
-#define update_pvm_fgt_traps(hctxt, vcpu, kvm, reg)	\
-	update_fgt_traps_cs(hctxt, vcpu, kvm, reg, PVM_ ## reg ## _CLR, PVM_ ## reg ## _SET);
-
-static void __activate_pvm_traps_hcrx(struct kvm_vcpu *vcpu)
-{
-	struct kvm_cpu_context *hctxt = host_data_ptr(host_ctxt);
-	struct kvm *kvm = kern_hyp_va(vcpu->kvm);
-	u64 clear = 0;
-	u64 set = 0;
-
-	if (!cpus_have_final_cap(ARM64_HAS_HCX))
-		return;
-
-	ctxt_sys_reg(hctxt, HCRX_EL2) = read_sysreg_s(SYS_HCRX_EL2);
-	if (vcpu_has_nv(vcpu) && !is_hyp_ctxt(vcpu))
-		compute_clr_set(vcpu, HCRX_EL2, clear, set);
-
-	set |= PVM_HCRX_EL2_SET;
-	clear |= PVM_HCRX_EL2_CLR;
-	if (clear || set) {
-		u64 val = __HCRX_EL2_nMASK;
-
-		val |= set;
-		val &= ~clear;
-		write_sysreg_s(val, SYS_HCRX_EL2);
-	}
-}
-
-static void __activate_pvm_traps_hfgxtr(struct kvm_vcpu *vcpu)
-{
-	struct kvm_cpu_context *hctxt = host_data_ptr(host_ctxt);
-	struct kvm *kvm = kern_hyp_va(vcpu->kvm);
-
-	if (!cpus_have_final_cap(ARM64_HAS_FGT))
-		return;
-
-	update_pvm_fgt_traps(hctxt, vcpu, kvm, HFGRTR_EL2);
-
-	/* Trap guest writes to TCR_EL1 to prevent it from enabling HA or HD. */
-	if (cpus_have_final_cap(ARM64_WORKAROUND_AMPERE_AC03_CPU_38)) {
-		update_fgt_traps_cs(hctxt, vcpu, kvm, HFGWTR_EL2, PVM_HFGWTR_EL2_CLR,
-			PVM_HFGWTR_EL2_SET | HFGxTR_EL2_TCR_EL1_MASK);
-	} else {
-		update_pvm_fgt_traps(hctxt, vcpu, kvm, HFGWTR_EL2);
-	}
-
-	update_pvm_fgt_traps(hctxt, vcpu, kvm, HFGITR_EL2);
-	update_pvm_fgt_traps(hctxt, vcpu, kvm, HDFGRTR_EL2);
-	update_pvm_fgt_traps(hctxt, vcpu, kvm, HDFGWTR_EL2);
-
-	if (cpu_has_amu())
-		update_pvm_fgt_traps(hctxt, vcpu, kvm, HAFGRTR_EL2);
-}
-
-static void __deactivate_pvm_traps_hfgxtr(struct kvm_vcpu *vcpu)
-{
-	struct kvm_cpu_context *hctxt = &this_cpu_ptr(&kvm_host_data)->host_ctxt;
-
-	if (!cpus_have_final_cap(ARM64_HAS_FGT))
-		return;
-
-	write_sysreg_s(ctxt_sys_reg(hctxt, HFGRTR_EL2), SYS_HFGRTR_EL2);
-	write_sysreg_s(ctxt_sys_reg(hctxt, HFGWTR_EL2), SYS_HFGWTR_EL2);
-	write_sysreg_s(ctxt_sys_reg(hctxt, HFGITR_EL2), SYS_HFGITR_EL2);
-	write_sysreg_s(ctxt_sys_reg(hctxt, HDFGRTR_EL2), SYS_HDFGRTR_EL2);
-	write_sysreg_s(ctxt_sys_reg(hctxt, HDFGWTR_EL2), SYS_HDFGWTR_EL2);
-
-	if (cpu_has_amu())
-		write_sysreg_s(ctxt_sys_reg(hctxt, HAFGRTR_EL2), SYS_HAFGRTR_EL2);
-}
-
-static void __activate_cptr_traps(struct kvm_vcpu *vcpu)
-{
-	u64 val = CPTR_EL2_TAM;	/* Same bit irrespective of E2H */
-
-	if (!guest_owns_fp_regs())
-		__activate_traps_fpsimd32(vcpu);
-
-	if (has_hvhe()) {
-		val |= CPACR_ELx_TTA;
-
-		if (guest_owns_fp_regs()) {
-			val |= CPACR_ELx_FPEN;
-			if (vcpu_has_sve(vcpu))
-				val |= CPACR_ELx_ZEN;
-		}
-
-		write_sysreg(val, cpacr_el1);
-	} else {
-		val |= CPTR_EL2_TTA | CPTR_NVHE_EL2_RES1;
-
-		/*
-		 * Always trap SME since it's not supported in KVM.
-		 * TSM is RES1 if SME isn't implemented.
-		 */
-		val |= CPTR_EL2_TSM;
-
-		if (!vcpu_has_sve(vcpu) || !guest_owns_fp_regs())
-			val |= CPTR_EL2_TZ;
-
-		if (!guest_owns_fp_regs())
-			val |= CPTR_EL2_TFP;
-
-		write_sysreg(val, cptr_el2);
-	}
-}
-
-static void __deactivate_cptr_traps(struct kvm_vcpu *vcpu)
-{
-	if (has_hvhe()) {
-		u64 val = CPACR_ELx_FPEN;
-
-		if (cpus_have_final_cap(ARM64_SVE))
-			val |= CPACR_ELx_ZEN;
-		if (cpus_have_final_cap(ARM64_SME))
-			val |= CPACR_ELx_SMEN;
-
-		write_sysreg(val, cpacr_el1);
-	} else {
-		u64 val = CPTR_NVHE_EL2_RES1;
-
-		if (!cpus_have_final_cap(ARM64_SVE))
-			val |= CPTR_EL2_TZ;
-		if (!cpus_have_final_cap(ARM64_SME))
-			val |= CPTR_EL2_TSM;
-
-		write_sysreg(val, cptr_el2);
-	}
-}
 
 static void __activate_traps(struct kvm_vcpu *vcpu)
 {
 	___activate_traps(vcpu, vcpu->arch.hcr_el2);
+
+	*host_data_ptr(host_debug_state.mdcr_el2) = read_sysreg(mdcr_el2);
+	write_sysreg(vcpu->arch.mdcr_el2, mdcr_el2);
+
 	__activate_traps_common(vcpu);
 	__activate_cptr_traps(vcpu);
-
-	if (unlikely(vcpu_is_protected(vcpu))) {
-		__activate_pvm_traps_hcrx(vcpu);
-		__activate_pvm_traps_hfgxtr(vcpu);
-	} else {
-		__activate_traps_hcrx(vcpu);
-		__activate_traps_hfgxtr(vcpu);
-	}
+	__activate_traps_hcrx(vcpu);
+	__activate_traps_hfgxtr(vcpu);
 
 	write_sysreg(__this_cpu_read(kvm_hyp_vector), vbar_el2);
 
@@ -221,14 +100,12 @@ static void __deactivate_traps(struct kvm_vcpu *vcpu)
 		isb();
 	}
 
+	write_sysreg(*host_data_ptr(host_debug_state.mdcr_el2), mdcr_el2);
+
 	__deactivate_traps_common(vcpu);
+	__deactivate_traps_hfgxtr(vcpu);
 
-	if (unlikely(vcpu_is_protected(vcpu)))
-		__deactivate_pvm_traps_hfgxtr(vcpu);
-	else
-		__deactivate_traps_hfgxtr(vcpu);
-
-	write_sysreg(this_cpu_ptr(&kvm_init_params)->hcr_el2, hcr_el2);
+	write_sysreg_hcr(this_cpu_ptr(&kvm_init_params)->hcr_el2);
 
 	__deactivate_cptr_traps(vcpu);
 	write_sysreg(__kvm_hyp_host_vector, vbar_el2);
@@ -259,6 +136,16 @@ static void __hyp_vgic_restore_state(struct kvm_vcpu *vcpu)
 static bool __pmu_switch_to_guest(struct kvm_vcpu *vcpu)
 {
 	struct kvm_pmu_events *pmu = &vcpu->arch.pmu.events;
+
+	/*
+	 * A protected guest runs with MDCR_EL2.HPME=0, which gates the event
+	 * counters but not PMCCNTR_EL0/PMICNTR_EL0. The host-maintained mask is
+	 * untrusted and incomplete here, so disable whatever is enabled instead.
+	 */
+	if (vcpu_is_protected(vcpu) && system_supports_pmuv3()) {
+		pmu->events_host = read_sysreg(pmcntenset_el0);
+		pmu->events_guest = 0;
+	}
 
 	if (pmu->events_host)
 		write_sysreg(pmu->events_host, pmcntenclr_el0);
@@ -412,7 +299,8 @@ int __kvm_vcpu_run(struct kvm_vcpu *vcpu)
 	/*
 	 * We're about to restore some new MMU state. Make sure
 	 * ongoing page-table walks that have started before we
-	 * trapped to EL2 have completed.
+	 * trapped to EL2 have completed. This also synchronises the
+	 * above disabling of BRBE.
 	 *
 	 * See DDI0487I.a D8.1.5 "Out-of-context translation regimes",
 	 * rule R_LFHQG and subsequent information statements.
@@ -495,7 +383,12 @@ int __kvm_vcpu_run(struct kvm_vcpu *vcpu)
 static void (*hyp_panic_notifier)(struct user_pt_regs *regs);
 int __pkvm_register_hyp_panic_notifier(void (*cb)(struct user_pt_regs *regs))
 {
-	return cmpxchg(&hyp_panic_notifier, NULL, cb) ? -EBUSY : 0;
+	/*
+	 * Paired with smp_load_acquire(&hyp_panic_notifier) in hyp_panic().
+	 * Ensure the module's stores before registration are observed before
+	 * the notifier runs.
+	 */
+	return cmpxchg_release(&hyp_panic_notifier, NULL, cb) ? -EBUSY : 0;
 }
 
 asmlinkage void __noreturn hyp_panic(void)
@@ -509,7 +402,8 @@ asmlinkage void __noreturn hyp_panic(void)
 	host_ctxt = host_data_ptr(host_ctxt);
 	vcpu = host_ctxt->__hyp_running_vcpu;
 
-	if (READ_ONCE(hyp_panic_notifier))
+	/* Acquire the notifier published by __pkvm_register_hyp_panic_notifier(). */
+	if (smp_load_acquire(&hyp_panic_notifier))
 		hyp_panic_notifier(&host_ctxt->regs);
 
 	if (vcpu) {

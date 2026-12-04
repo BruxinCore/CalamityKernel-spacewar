@@ -162,6 +162,7 @@ struct isotp_sock {
 	int bound;
 	int ifindex;
 	struct net_device *dev;
+	netdevice_tracker dev_tracker;
 	canid_t txid;
 	canid_t rxid;
 	ktime_t tx_gap;
@@ -350,6 +351,7 @@ static int isotp_send_fc(struct sock *sk, int ae, u8 flowstatus)
 static void isotp_rcv_skb(struct sk_buff *skb, struct sock *sk)
 {
 	struct sockaddr_can *addr = (struct sockaddr_can *)skb->cb;
+	enum skb_drop_reason reason;
 
 	BUILD_BUG_ON(sizeof(skb->cb) < sizeof(struct sockaddr_can));
 
@@ -357,8 +359,8 @@ static void isotp_rcv_skb(struct sk_buff *skb, struct sock *sk)
 	addr->can_family = AF_CAN;
 	addr->can_ifindex = skb->dev->ifindex;
 
-	if (sock_queue_rcv_skb(sk, skb) < 0)
-		kfree_skb(skb);
+	if (sock_queue_rcv_skb_reason(sk, skb, &reason) < 0)
+		sk_skb_reason_drop(sk, skb, reason);
 }
 
 static u8 padlen(u8 datalen)
@@ -1487,7 +1489,7 @@ static int isotp_release(struct socket *sock)
 		can_rx_unregister(net, so->dev, so->txid,
 				  SINGLE_MASK(so->txid),
 				  isotp_rcv_echo, sk);
-		dev_put(so->dev);
+		netdev_put(so->dev, &so->dev_tracker);
 	}
 
 	so->ifindex = 0;
@@ -1513,6 +1515,7 @@ static int isotp_release(struct socket *sock)
 	sock->sk = NULL;
 
 	release_sock(sk);
+	sock_prot_inuse_add(net, sk->sk_prot, -1);
 	sock_put(sk);
 
 	return 0;
@@ -1637,7 +1640,7 @@ static int isotp_bind(struct socket *sock, struct sockaddr *uaddr, int len)
 	 * NETDEV_UNREGISTER has already unlisted it by ifindex.
 	 */
 	so->dev = dev;
-	dev_hold(so->dev);
+	netdev_hold(so->dev, &so->dev_tracker, GFP_KERNEL);
 
 out_put_dev:
 	if (err)
@@ -1676,8 +1679,8 @@ static int isotp_getname(struct socket *sock, struct sockaddr *uaddr, int peer)
 	return ISOTP_MIN_NAMELEN;
 }
 
-static int isotp_setsockopt_locked(struct socket *sock, int optname,
-				   const void *val)
+static int isotp_setsockopt_locked(struct socket *sock, int level, int optname,
+			    sockptr_t optval, unsigned int optlen)
 {
 	struct sock *sk = sock->sk;
 	struct isotp_sock *so = isotp_sk(sk);
@@ -1688,7 +1691,11 @@ static int isotp_setsockopt_locked(struct socket *sock, int optname,
 
 	switch (optname) {
 	case CAN_ISOTP_OPTS:
-		memcpy(&so->opt, val, sizeof(so->opt));
+		if (optlen != sizeof(struct can_isotp_options))
+			return -EINVAL;
+
+		if (copy_from_sockptr(&so->opt, optval, optlen))
+			return -EFAULT;
 
 		/* no separate rx_ext_address is given => use ext_address */
 		if (!(so->opt.flags & CAN_ISOTP_RX_EXT_ADDR))
@@ -1713,37 +1720,55 @@ static int isotp_setsockopt_locked(struct socket *sock, int optname,
 		break;
 
 	case CAN_ISOTP_RECV_FC:
-		memcpy(&so->rxfc, val, sizeof(so->rxfc));
+		if (optlen != sizeof(struct can_isotp_fc_options))
+			return -EINVAL;
+
+		if (copy_from_sockptr(&so->rxfc, optval, optlen))
+			return -EFAULT;
 		break;
 
 	case CAN_ISOTP_TX_STMIN:
-		so->force_tx_stmin = *(const u32 *)val;
+		if (optlen != sizeof(u32))
+			return -EINVAL;
+
+		if (copy_from_sockptr(&so->force_tx_stmin, optval, optlen))
+			return -EFAULT;
 		break;
 
 	case CAN_ISOTP_RX_STMIN:
-		so->force_rx_stmin = *(const u32 *)val;
+		if (optlen != sizeof(u32))
+			return -EINVAL;
+
+		if (copy_from_sockptr(&so->force_rx_stmin, optval, optlen))
+			return -EFAULT;
 		break;
 
-	case CAN_ISOTP_LL_OPTS: {
-		const struct can_isotp_ll_options *ll = val;
+	case CAN_ISOTP_LL_OPTS:
+		if (optlen == sizeof(struct can_isotp_ll_options)) {
+			struct can_isotp_ll_options ll;
 
-		/* check for correct ISO 11898-1 DLC data length */
-		if (ll->tx_dl != padlen(ll->tx_dl))
+			if (copy_from_sockptr(&ll, optval, optlen))
+				return -EFAULT;
+
+			/* check for correct ISO 11898-1 DLC data length */
+			if (ll.tx_dl != padlen(ll.tx_dl))
+				return -EINVAL;
+
+			if (ll.mtu != CAN_MTU && ll.mtu != CANFD_MTU)
+				return -EINVAL;
+
+			if (ll.mtu == CAN_MTU &&
+			    (ll.tx_dl > CAN_MAX_DLEN || ll.tx_flags != 0))
+				return -EINVAL;
+
+			memcpy(&so->ll, &ll, sizeof(ll));
+
+			/* set ll_dl for tx path to similar place as for rx */
+			so->tx.ll_dl = ll.tx_dl;
+		} else {
 			return -EINVAL;
-
-		if (ll->mtu != CAN_MTU && ll->mtu != CANFD_MTU)
-			return -EINVAL;
-
-		if (ll->mtu == CAN_MTU &&
-		    (ll->tx_dl > CAN_MAX_DLEN || ll->tx_flags != 0))
-			return -EINVAL;
-
-		memcpy(&so->ll, ll, sizeof(*ll));
-
-		/* set ll_dl for tx path to similar place as for rx */
-		so->tx.ll_dl = ll->tx_dl;
+		}
 		break;
-	}
 
 	default:
 		ret = -ENOPROTOOPT;
@@ -1757,49 +1782,13 @@ static int isotp_setsockopt(struct socket *sock, int level, int optname,
 
 {
 	struct sock *sk = sock->sk;
-	union {
-		struct can_isotp_options opt;
-		struct can_isotp_fc_options rxfc;
-		struct can_isotp_ll_options ll;
-		u32 stmin;
-	} val;
-	unsigned int size;
 	int ret;
 
 	if (level != SOL_CAN_ISOTP)
 		return -EINVAL;
 
-	/* copy the option values from user space before lock_sock() */
-	switch (optname) {
-	case CAN_ISOTP_OPTS:
-		size = sizeof(val.opt);
-		break;
-
-	case CAN_ISOTP_RECV_FC:
-		size = sizeof(val.rxfc);
-		break;
-
-	case CAN_ISOTP_TX_STMIN:
-	case CAN_ISOTP_RX_STMIN:
-		size = sizeof(val.stmin);
-		break;
-
-	case CAN_ISOTP_LL_OPTS:
-		size = sizeof(val.ll);
-		break;
-
-	default:
-		return -ENOPROTOOPT;
-	}
-
-	if (optlen != size)
-		return -EINVAL;
-
-	if (copy_from_sockptr(&val, optval, size))
-		return -EFAULT;
-
 	lock_sock(sk);
-	ret = isotp_setsockopt_locked(sock, optname, &val);
+	ret = isotp_setsockopt_locked(sock, level, optname, optval, optlen);
 	release_sock(sk);
 	return ret;
 }
@@ -1880,7 +1869,7 @@ static void isotp_notify(struct isotp_sock *so, unsigned long msg,
 			can_rx_unregister(dev_net(dev), dev, so->txid,
 					  SINGLE_MASK(so->txid),
 					  isotp_rcv_echo, sk);
-			dev_put(so->dev);
+			netdev_put(so->dev, &so->dev_tracker);
 		}
 
 		so->ifindex = 0;
@@ -1972,14 +1961,14 @@ static int isotp_init(struct sock *sk)
 	so->rx.buflen = ARRAY_SIZE(so->rx.sbuf);
 	so->tx.buflen = ARRAY_SIZE(so->tx.sbuf);
 
-	hrtimer_init(&so->rxtimer, CLOCK_MONOTONIC, HRTIMER_MODE_REL_SOFT);
-	so->rxtimer.function = isotp_rx_timer_handler;
-	hrtimer_init(&so->txtimer, CLOCK_MONOTONIC, HRTIMER_MODE_REL_SOFT);
-	so->txtimer.function = isotp_tx_timer_handler;
-	hrtimer_init(&so->echotimer, CLOCK_MONOTONIC, HRTIMER_MODE_REL_SOFT);
-	so->echotimer.function = isotp_echo_timer_handler;
-	hrtimer_init(&so->txfrtimer, CLOCK_MONOTONIC, HRTIMER_MODE_REL_SOFT);
-	so->txfrtimer.function = isotp_txfr_timer_handler;
+	hrtimer_setup(&so->rxtimer, isotp_rx_timer_handler,
+		      CLOCK_MONOTONIC, HRTIMER_MODE_REL_SOFT);
+	hrtimer_setup(&so->txtimer, isotp_tx_timer_handler,
+		      CLOCK_MONOTONIC, HRTIMER_MODE_REL_SOFT);
+	hrtimer_setup(&so->echotimer, isotp_echo_timer_handler,
+		      CLOCK_MONOTONIC, HRTIMER_MODE_REL_SOFT);
+	hrtimer_setup(&so->txfrtimer, isotp_txfr_timer_handler,
+		      CLOCK_MONOTONIC, HRTIMER_MODE_REL_SOFT);
 
 	init_waitqueue_head(&so->wait);
 	spin_lock_init(&so->rx_lock);

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* rust_binder_events.c
+/* rust_binder_hooks.c
  *
  * Rust Binder vendorhooks.
  *
- * Copyright 2024 Google LLC
+ * Copyright 2026 Google LLC
  */
 
 #include "rust_binder.h"

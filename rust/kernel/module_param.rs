@@ -4,7 +4,6 @@
 //!
 //! C header: [`include/linux/moduleparam.h`](srctree/include/linux/moduleparam.h)
 
-use crate::ffi::{c_char, c_int, c_void};
 use crate::page::PAGE_SIZE;
 use crate::prelude::*;
 use crate::str::{BStr, RawFormatter};
@@ -77,8 +76,13 @@ where
     crate::error::from_result(|| {
         let new_value = T::try_from_param_arg(arg)?;
 
-        // SAFETY: By function safety requirements, this access is safe.
-        let container = unsafe { &*((*param).__bindgen_anon_1.arg.cast::<SetOnce<T>>()) };
+        // SAFETY: By function safety requirements, `param` is valid for read.
+        let arg = unsafe { (*param).__bindgen_anon_1.arg };
+        let param_access_ptr = arg.cast::<ModuleParamAccess<T>>();
+        // SAFETY: The `arg` field is initialized with a pointer to a `static ModuleAccessParam` by
+        // the rust module macro. Thus, the pointer is valid for use as a reference.
+        let param_access = unsafe { &*(param_access_ptr) };
+        let container = &param_access.value;
 
         container
             .populate(new_value)
@@ -115,7 +119,7 @@ impl_int_module_param!(usize);
 /// `ModuleParamAccess<T>`.
 unsafe extern "C" fn get_param<T>(buf: *mut c_char, param: *const bindings::kernel_param) -> c_int
 where
-    T: core::fmt::Display,
+    T: ModuleParam + core::fmt::Display,
 {
     if buf.is_null() {
         // TODO: Use pr_warn_once available.

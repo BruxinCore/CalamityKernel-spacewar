@@ -107,7 +107,9 @@ void svc_rdma_xprt_deferred_close(struct svcxprt_rdma *rdma)
 {
 	svc_xprt_deferred_close(&rdma->sc_xprt);
 
-	/* Release threads parked on sc_send_wait. */
+	/* Release parked sc_send_wait waiters.
+	 * Once XPT_CLOSE is observed each returns -ENOTCONN.
+	 */
 	wake_up_all(&rdma->sc_send_wait);
 }
 
@@ -638,8 +640,8 @@ static void svc_rdma_detach(struct svc_xprt *xprt)
 	/*
 	 * Most close paths go through svc_rdma_xprt_deferred_close(),
 	 * which wakes the SQ waitqueue. svc_xprt_close() reaches
-	 * detach without that helper, so wake any threads parked on
-	 * sc_send_wait here as well.
+	 * detach without that helper, so wake any threads parked in
+	 * the Send Queue here as well.
 	 */
 	wake_up_all(&rdma->sc_send_wait);
 }

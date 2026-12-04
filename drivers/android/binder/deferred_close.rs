@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 
-// Copyright (C) 2024 Google LLC.
+// Copyright (C) 2025 Google LLC.
 
 //! Logic for closing files in a deferred manner.
 //!
@@ -26,6 +26,8 @@ pub(crate) struct DeferredFdCloser {
 /// SAFETY: This just holds an allocation with no real content, so there's no safety issue with
 /// moving it across threads.
 unsafe impl Send for DeferredFdCloser {}
+/// SAFETY: This just holds an allocation with no real content, so there's no safety issue with
+/// moving it across threads.
 unsafe impl Sync for DeferredFdCloser {}
 
 /// # Invariants

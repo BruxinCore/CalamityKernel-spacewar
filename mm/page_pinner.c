@@ -91,10 +91,8 @@ static void init_page_pinner(void)
 
 	pp_buffer.buffer = kvmalloc_array(pp_buf_size, sizeof(*pp_buffer.buffer),
 				GFP_KERNEL);
-	if (!pp_buffer.buffer) {
-		pr_info("page_pinner disabled due to failure of buffer allocation\n");
+	if (!pp_buffer.buffer)
 		return;
-	}
 
 	spin_lock_init(&pp_buffer.lock);
 	pp_buffer.index = 0;
@@ -133,7 +131,7 @@ static void capture_page_state(struct page *page,
 {
 	struct folio *folio = page_folio(page);
 
-	record->flags = page->flags;
+	record->flags = page->flags.f;
 	record->mapping = folio_mapping(folio);
 	record->pfn = page_to_pfn(page);
 	record->count = page_count(page);

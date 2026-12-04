@@ -145,6 +145,9 @@ struct thermal_cooling_device {
 	ANDROID_KABI_RESERVE(1);
 };
 
+DEFINE_GUARD(cooling_dev, struct thermal_cooling_device *, mutex_lock(&_T->lock),
+	     mutex_unlock(&_T->lock))
+
 /* Structure to define Thermal Zone parameters */
 struct thermal_zone_params {
 	const char *governor_name;
@@ -297,6 +300,10 @@ static inline struct thermal_zone_device *thermal_tripless_zone_device_register(
 { return ERR_PTR(-ENODEV); }
 
 static inline void thermal_zone_device_unregister(struct thermal_zone_device *tz)
+{ }
+
+static inline void thermal_zone_device_update(struct thermal_zone_device *tz,
+					      enum thermal_notify_event event)
 { }
 
 static inline struct thermal_cooling_device *

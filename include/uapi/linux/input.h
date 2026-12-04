@@ -10,9 +10,7 @@
 #define _UAPI_INPUT_H
 
 
-#ifdef __KERNEL__
-#include <linux/android_kabi.h>
-#else
+#ifndef __KERNEL__
 #include <sys/time.h>
 #include <sys/ioctl.h>
 #include <sys/types.h>
@@ -277,6 +275,7 @@ struct input_mask {
 #define BUS_CEC			0x1E
 #define BUS_INTEL_ISHTP		0x1F
 #define BUS_AMD_SFH		0x20
+#define BUS_SDW			0x21
 
 /*
  * MT_TOOL types
@@ -484,11 +483,7 @@ struct ff_effect {
 		struct ff_periodic_effect periodic;
 		struct ff_condition_effect condition[2]; /* One for each axis */
 		struct ff_rumble_effect rumble;
-#ifdef __KERNEL__
-		ANDROID_KABI_IGNORE(1, struct ff_haptic_effect haptic);
-#else
 		struct ff_haptic_effect haptic;
-#endif
 	} u;
 };
 

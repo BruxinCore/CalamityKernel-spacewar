@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0
 
-// Copyright (C) 2024 Google LLC.
+// Copyright (C) 2025 Google LLC.
 
 use kernel::{
+    fmt,
     list::{AtomicTracker, List, ListArc, ListLinks, TryNewListArc},
     prelude::*,
     seq_file::SeqFile,
@@ -21,7 +22,7 @@ use crate::{
     BinderReturnWriter, DArc, DLArc, DTRWrap, DeliverToRead,
 };
 
-use core::{fmt, mem};
+use core::mem;
 
 mod wrapper;
 pub(crate) use self::wrapper::CritIncrWrapper;
@@ -209,13 +210,10 @@ kernel::list::impl_list_arc_safe! {
     }
 }
 
-// These make `oneway_todo` work.
-kernel::list::impl_has_list_links! {
-    impl HasListLinks<0> for DTRWrap<Transaction> { self.links.inner }
-}
+// Make `oneway_todo` work.
 kernel::list::impl_list_item! {
     impl ListItem<0> for DTRWrap<Transaction> {
-        using ListLinks;
+        using ListLinks { self.links.inner };
     }
 }
 
@@ -295,16 +293,13 @@ impl Node {
         owner_inner: &mut ProcessInner,
         hashed: bool,
     ) -> Result {
-        let prio = self.node_prio();
         let inner = self.inner.access_mut(owner_inner);
         seq_print!(
             m,
-            "  node {}: u{} c{} pri {}:{} hs {} hw {} cs {} cw {}",
+            "  node {}: u{} c{} hs {} hw {} cs {} cw {}",
             self.debug_id,
             MaybeHashed(self.ptr, hashed),
             MaybeHashed(self.cookie, hashed),
-            prio.sched_policy,
-            prio.prio,
             inner.strong.has_count,
             inner.weak.has_count,
             inner.strong.count,
@@ -804,8 +799,6 @@ impl DeliverToRead for Node {
         }
     }
 
-    fn on_thread_selected(&self, _thread: &Thread) {}
-
     fn should_sync_wakeup(&self) -> bool {
         false
     }
@@ -1125,21 +1118,15 @@ kernel::list::impl_list_arc_safe! {
     }
 }
 
-kernel::list::impl_has_list_links! {
-    impl HasListLinks<1> for DTRWrap<NodeDeath> { self.wrapped.death_links }
-}
 kernel::list::impl_list_arc_safe! {
     impl ListArcSafe<1> for DTRWrap<NodeDeath> { untracked; }
 }
 kernel::list::impl_list_item! {
     impl ListItem<1> for DTRWrap<NodeDeath> {
-        using ListLinks;
+        using ListLinks { self.wrapped.death_links };
     }
 }
 
-kernel::list::impl_has_list_links! {
-    impl HasListLinks<2> for DTRWrap<NodeDeath> { self.wrapped.delivered_links }
-}
 kernel::list::impl_list_arc_safe! {
     impl ListArcSafe<2> for DTRWrap<NodeDeath> {
         tracked_by wrapped: NodeDeath;
@@ -1152,7 +1139,7 @@ kernel::list::impl_list_arc_safe! {
 }
 kernel::list::impl_list_item! {
     impl ListItem<2> for DTRWrap<NodeDeath> {
-        using ListLinks;
+        using ListLinks { self.wrapped.delivered_links };
     }
 }
 
@@ -1206,7 +1193,6 @@ impl DeliverToRead for NodeDeath {
             self.cookie
         );
     }
-    fn on_thread_selected(&self, _thread: &Thread) {}
 
     fn should_sync_wakeup(&self) -> bool {
         false

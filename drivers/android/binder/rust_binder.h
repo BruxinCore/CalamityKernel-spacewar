@@ -1,11 +1,15 @@
 /* SPDX-License-Identifier: GPL-2.0 */
+/*
+ * Copyright (C) 2025 Google, Inc.
+ */
+
 #ifndef _LINUX_RUST_BINDER_H
 #define _LINUX_RUST_BINDER_H
 
 #include <uapi/linux/android/binder.h>
 #include <uapi/linux/android/binderfs.h>
-#include <linux/android_kabi.h>
 #include <linux/compiler.h>
+#include <linux/android_kabi.h>
 
 /*
  * These symbols are exposed by `rust_binderfs.c` and exist here so that Rust
@@ -45,7 +49,8 @@ struct rb_thread_layout {
 	size_t arc_offset;
 	size_t process;
 	size_t id;
-	ANDROID_BACKPORT_USE(0, size_t task);
+	size_t task;
+	ANDROID_BACKPORT_RESERVE(0);
 	ANDROID_BACKPORT_RESERVE(1);
 	ANDROID_BACKPORT_RESERVE(2);
 	ANDROID_BACKPORT_RESERVE(3);
@@ -89,23 +94,24 @@ extern struct rust_binder_layout RUST_BINDER_LAYOUT;
 
 static inline size_t rust_binder_transaction_debug_id(rust_binder_transaction t)
 {
-	return * (size_t *) (t + RUST_BINDER_LAYOUT.t.debug_id);
+	return *(size_t *) (t + RUST_BINDER_LAYOUT.t.debug_id);
 }
 
 static inline u32 rust_binder_transaction_code(rust_binder_transaction t)
 {
-	return * (u32 *) (t + RUST_BINDER_LAYOUT.t.code);
+	return *(u32 *) (t + RUST_BINDER_LAYOUT.t.code);
 }
 
 static inline u32 rust_binder_transaction_flags(rust_binder_transaction t)
 {
-	return * (u32 *) (t + RUST_BINDER_LAYOUT.t.flags);
+	return *(u32 *) (t + RUST_BINDER_LAYOUT.t.flags);
 }
 
 // Nullable!
 static inline rust_binder_node rust_binder_transaction_target_node(rust_binder_transaction t)
 {
-	void *p = * (void **) (t + RUST_BINDER_LAYOUT.t.target_node);
+	void *p = *(void **) (t + RUST_BINDER_LAYOUT.t.target_node);
+
 	if (p)
 		p = p + RUST_BINDER_LAYOUT.n.arc_offset;
 	return p;
@@ -113,25 +119,28 @@ static inline rust_binder_node rust_binder_transaction_target_node(rust_binder_t
 
 static inline rust_binder_thread rust_binder_transaction_from_thread(rust_binder_transaction t)
 {
-	void *p = * (void **) (t + RUST_BINDER_LAYOUT.t.from_thread);
+	void *p = *(void **) (t + RUST_BINDER_LAYOUT.t.from_thread);
+
 	return p + RUST_BINDER_LAYOUT.th.arc_offset;
 }
 
 static inline rust_binder_process rust_binder_transaction_to_proc(rust_binder_transaction t)
 {
-	void *p = * (void **) (t + RUST_BINDER_LAYOUT.t.to_proc);
+	void *p = *(void **) (t + RUST_BINDER_LAYOUT.t.to_proc);
+
 	return p + RUST_BINDER_LAYOUT.p.arc_offset;
 }
 
 static inline rust_binder_process rust_binder_thread_proc(rust_binder_thread t)
 {
-	void *p = * (void **) (t + RUST_BINDER_LAYOUT.th.process);
+	void *p = *(void **) (t + RUST_BINDER_LAYOUT.th.process);
+
 	return p + RUST_BINDER_LAYOUT.p.arc_offset;
 }
 
 static inline s32 rust_binder_thread_id(rust_binder_thread t)
 {
-	return * (s32 *) (t + RUST_BINDER_LAYOUT.th.id);
+	return *(s32 *) (t + RUST_BINDER_LAYOUT.th.id);
 }
 
 /*
@@ -161,12 +170,12 @@ static inline struct task_struct *rust_binder_process_task(rust_binder_process t
 
 static inline size_t rust_binder_node_debug_id(rust_binder_node t)
 {
-	return * (size_t *) (t + RUST_BINDER_LAYOUT.n.debug_id);
+	return *(size_t *) (t + RUST_BINDER_LAYOUT.n.debug_id);
 }
 
 static inline binder_uintptr_t rust_binder_node_ptr(rust_binder_node t)
 {
-	return * (binder_uintptr_t *) (t + RUST_BINDER_LAYOUT.n.ptr);
+	return *(binder_uintptr_t *) (t + RUST_BINDER_LAYOUT.n.ptr);
 }
 
 /*

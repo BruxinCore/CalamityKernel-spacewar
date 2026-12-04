@@ -24,33 +24,8 @@
 #include <linux/mm.h>
 #include <linux/sockptr.h>
 #include <linux/android_kabi.h>
-#ifndef __GENKSYMS__
-#include <linux/uio.h>
-#endif
 
 #include <uapi/linux/net.h>
-
-#ifndef __GENKSYMS__
-/**
- * struct sockopt - socket option value container
- * @iter_in: iov_iter for reading optval with the content from the caller.
- *	     Use copy_from_iter() given this iov direction is ITER_SOURCE
- * @iter_out: iov_iter for protocols to update optval data to userspace
- *	      Use _copy_to_iter() given iov direction is ITER_DEST
- * @optlen: serves as both input (buffer size) and output (returned data size).
- *
- * Type-safe wrapper for socket option data that works with both
- * user and kernel buffers.
- *
- * The optlen field allows callbacks to return a specific length value
- * independent of the bytes written via copy_to_iter().
- */
-typedef struct sockopt {
-	struct iov_iter iter_in;
-	struct iov_iter iter_out;
-	int optlen;
-} sockopt_t;
-#endif
 
 struct poll_table_struct;
 struct pipe_inode_info;
@@ -62,14 +37,13 @@ struct net;
  * in sock->flags, but moved into sk->sk_wq->flags to be RCU protected.
  * Eventually all flags will be in sk->sk_wq->flags.
  */
-#define SOCKWQ_ASYNC_NOSPACE	0
-#define SOCKWQ_ASYNC_WAITDATA	1
-#define SOCK_NOSPACE		2
-#define SOCK_PASSCRED		3
-#define SOCK_PASSSEC		4
-#define SOCK_SUPPORT_ZC		5
-#define SOCK_CUSTOM_SOCKOPT	6
-#define SOCK_PASSPIDFD		7
+enum socket_flags {
+	SOCKWQ_ASYNC_NOSPACE,
+	SOCKWQ_ASYNC_WAITDATA,
+	SOCK_NOSPACE,
+	SOCK_SUPPORT_ZC,
+	SOCK_CUSTOM_SOCKOPT,
+};
 
 #ifndef ARCH_HAS_SOCKET_TYPES
 /**
@@ -96,6 +70,7 @@ enum sock_type {
 	SOCK_DCCP	= 6,
 	SOCK_PACKET	= 10,
 };
+#endif /* ARCH_HAS_SOCKET_TYPES */
 
 #define SOCK_MAX (SOCK_PACKET + 1)
 /* Mask which covers at least up to SOCK_MASK-1.  The
@@ -107,8 +82,7 @@ enum sock_type {
 #ifndef SOCK_NONBLOCK
 #define SOCK_NONBLOCK	O_NONBLOCK
 #endif
-
-#endif /* ARCH_HAS_SOCKET_TYPES */
+#define SOCK_COREDUMP	O_NOCTTY
 
 /**
  * enum sock_shutdown_cmd - Shutdown types
@@ -374,8 +348,6 @@ static inline bool sendpages_ok(struct page *page, size_t len, size_t offset)
 
 int kernel_sendmsg(struct socket *sock, struct msghdr *msg, struct kvec *vec,
 		   size_t num, size_t len);
-int kernel_sendmsg_locked(struct sock *sk, struct msghdr *msg,
-			  struct kvec *vec, size_t num, size_t len);
 int kernel_recvmsg(struct socket *sock, struct msghdr *msg, struct kvec *vec,
 		   size_t num, size_t len, int flags);
 

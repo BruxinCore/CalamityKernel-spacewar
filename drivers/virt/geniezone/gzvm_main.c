@@ -6,13 +6,12 @@
 #include <linux/debugfs.h>
 #include <linux/device.h>
 #include <linux/file.h>
+#include <linux/fs.h>
 #include <linux/kdev_t.h>
-#include <linux/kobject.h>
 #include <linux/miscdevice.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
-#include <linux/sysfs.h>
 #include <linux/soc/mediatek/gzvm_drv.h>
 
 static struct gzvm_driver gzvm_drv = {
@@ -23,19 +22,38 @@ static struct gzvm_driver gzvm_drv = {
 	},
 };
 
-static ssize_t demand_paging_batch_pages_show(struct kobject *kobj,
-					      struct kobj_attribute *attr,
-					      char *buf)
+static ssize_t demand_paging_batch_pages_show(struct file *file,
+					      char __user *buf,
+					      size_t count,
+					      loff_t *ppos)
 {
-	return sprintf(buf, "%u\n", gzvm_drv.demand_paging_batch_pages);
+	int len;
+	char buffer[16];	/* enough for a u32 integer*/
+
+	len = snprintf(buffer, sizeof(buffer), "%u\n",
+		       gzvm_drv.demand_paging_batch_pages);
+	return simple_read_from_buffer(buf, count, ppos, buffer, len);
 }
 
-static ssize_t demand_paging_batch_pages_store(struct kobject *kobj,
-					       struct kobj_attribute *attr,
-					       const char *buf, size_t count)
+static ssize_t demand_paging_batch_pages_store(struct file *file,
+					       const char __user *buf,
+					       size_t count,
+					       loff_t *ppos)
 {
 	int ret;
 	u32 temp;
+	char buffer[16];
+
+	if (*ppos != 0)
+		return 0;
+
+	if (count > sizeof(buffer))
+		return -EINVAL;
+
+	if (copy_from_user(buffer, buf, count))
+		return -EFAULT;
+
+	buffer[count] = '\0';
 
 	ret = kstrtoint(buf, 10, &temp);
 	if (ret < 0)
@@ -49,25 +67,52 @@ static ssize_t demand_paging_batch_pages_store(struct kobject *kobj,
 	return count;
 }
 
-static ssize_t destroy_batch_pages_show(struct kobject *kobj,
-					struct kobj_attribute *attr,
-					char *buf)
+/* /sys/kernel/debug/gzvm/demand_paging_batch_pages */
+static const struct file_operations demand_paging_batch_pages_fops = {
+	.owner = THIS_MODULE,
+	.open = simple_open,
+	.read = demand_paging_batch_pages_show,
+	.write = demand_paging_batch_pages_store,
+};
+
+static ssize_t destroy_batch_pages_show(struct file *file,
+					char __user *buf,
+					size_t count,
+					loff_t *ppos)
 {
-	return sprintf(buf, "%u\n", gzvm_drv.destroy_batch_pages);
+	int len;
+	char buffer[16];	/* enough for a u32 integer*/
+
+	len = snprintf(buffer, sizeof(buffer), "%u\n",
+		       gzvm_drv.destroy_batch_pages);
+	return simple_read_from_buffer(buf, count, ppos, buffer, len);
 }
 
-static ssize_t destroy_batch_pages_store(struct kobject *kobj,
-					 struct kobj_attribute *attr,
-					 const char *buf, size_t count)
+static ssize_t destroy_batch_pages_store(struct file *file,
+					 const char __user *buf,
+					 size_t count,
+					 loff_t *ppos)
 {
 	int ret;
 	u32 temp;
+	char buffer[16];
+
+	if (*ppos != 0)
+		return 0;
+
+	if (count > sizeof(buffer))
+		return -EINVAL;
+
+	if (copy_from_user(buffer, buf, count))
+		return -EFAULT;
+
+	buffer[count] = '\0';
 
 	ret = kstrtoint(buf, 10, &temp);
 	if (ret < 0)
 		return ret;
 
-	// destroy page batch size should be power of 2
+	/* destroy page batch size should be power of 2 */
 	if ((temp & (temp - 1)) != 0)
 		return -EINVAL;
 
@@ -76,68 +121,34 @@ static ssize_t destroy_batch_pages_store(struct kobject *kobj,
 	return count;
 }
 
-/* /sys/kernel/gzvm/demand_paging_batch_pages */
-static struct kobj_attribute demand_paging_batch_pages_attr = {
-		.attr = {
-			.name = "demand_paging_batch_pages",
-			.mode = 0660,
-		},
-		.show = demand_paging_batch_pages_show,
-		.store = demand_paging_batch_pages_store,
+/* /sys/kernel/debug/gzvm/destroy_batch_pages */
+static const struct file_operations destroy_batch_pages_fops = {
+	.owner = THIS_MODULE,
+	.open = simple_open,
+	.read = destroy_batch_pages_show,
+	.write = destroy_batch_pages_store,
 };
 
-/* /sys/kernel/gzvm/destroy_batch_pages */
-static struct kobj_attribute destroy_batch_pages_attr = {
-		.attr = {
-			.name = "destroy_batch_pages",
-			.mode = 0660,
-		},
-		.show = destroy_batch_pages_show,
-		.store = destroy_batch_pages_store,
-};
-
-static int gzvm_drv_sysfs_init(void)
+static int gzvm_drv_debugfs_init(void)
 {
-	int ret = 0;
+	struct dentry *debugfs_dir;
 
-	gzvm_drv.sysfs_root_dir = kobject_create_and_add("gzvm", kernel_kobj);
-
-	if (!gzvm_drv.sysfs_root_dir)
+	debugfs_dir = debugfs_create_dir("gzvm", NULL);
+	if (IS_ERR_OR_NULL(debugfs_dir))
 		return -ENOMEM;
 
-	ret = sysfs_create_file(gzvm_drv.sysfs_root_dir,
-				&demand_paging_batch_pages_attr.attr);
-	if (ret)
-		pr_debug("failed to create demand_batch_pages in /sys/kernel/gzvm\n");
+	gzvm_drv.gzvm_debugfs_dir = debugfs_dir;
 
-	ret = sysfs_create_file(gzvm_drv.sysfs_root_dir,
-				&destroy_batch_pages_attr.attr);
-	if (ret)
-		pr_debug("failed to create destroy_batch_pages in /sys/kernel/gzvm\n");
+	debugfs_create_file("demand_paging_batch_pages", 0660, debugfs_dir,
+			    &gzvm_drv, &demand_paging_batch_pages_fops);
 
-	return ret;
-}
-
-static void gzvm_drv_sysfs_exit(void)
-{
-	kobject_del(gzvm_drv.sysfs_root_dir);
-}
-
-static int gzvm_drv_debug_init(void)
-{
-	if (!debugfs_initialized()) {
-		pr_warn("debugfs not initialized!\n");
-		return 0;
-	}
-
-	gzvm_drv.gzvm_debugfs_dir = debugfs_create_dir("gzvm", NULL);
-	if (!gzvm_drv.gzvm_debugfs_dir)
-		return -ENOMEM;
+	debugfs_create_file("destroy_batch_pages", 0660, debugfs_dir,
+			   &gzvm_drv, &destroy_batch_pages_fops);
 
 	return 0;
 }
 
-static void gzvm_drv_debug_exit(void)
+static void gzvm_drv_debugfs_exit(void)
 {
 	debugfs_remove_recursive(gzvm_drv.gzvm_debugfs_dir);
 }
@@ -192,7 +203,7 @@ long gzvm_dev_ioctl_check_extension(struct gzvm *gzvm, unsigned long args)
 	__u64 cap;
 	void __user *argp = (void __user *)args;
 
-	if (copy_from_user(&cap, argp, sizeof(uint64_t)))
+	if (copy_from_user(&cap, argp, sizeof(__u64)))
 		return -EFAULT;
 	return gzvm_arch_check_extension(gzvm, cap, argp);
 }
@@ -204,8 +215,6 @@ static long gzvm_dev_ioctl(struct file *filp, unsigned int cmd,
 	case GZVM_CREATE_VM:
 		return gzvm_dev_ioctl_create_vm(&gzvm_drv, user_args);
 	case GZVM_CHECK_EXTENSION:
-		if (!user_args)
-			return -EINVAL;
 		return gzvm_dev_ioctl_check_extension(NULL, user_args);
 	default:
 		break;
@@ -214,27 +223,10 @@ static long gzvm_dev_ioctl(struct file *filp, unsigned int cmd,
 	return -ENOTTY;
 }
 
-static int gzvm_dev_open(struct inode *inode, struct file *file)
-{
-	/*
-	 * Reference count to prevent this module is unload without destroying
-	 * VM
-	 */
-	try_module_get(THIS_MODULE);
-	return 0;
-}
-
-static int gzvm_dev_release(struct inode *inode, struct file *file)
-{
-	module_put(THIS_MODULE);
-	return 0;
-}
-
 static const struct file_operations gzvm_chardev_ops = {
+	.owner		= THIS_MODULE,
 	.unlocked_ioctl = gzvm_dev_ioctl,
 	.llseek		= noop_llseek,
-	.open		= gzvm_dev_open,
-	.release	= gzvm_dev_release,
 };
 
 static struct miscdevice gzvm_dev = {
@@ -287,47 +279,52 @@ static int gzvm_drv_probe(struct platform_device *pdev)
 		return -ENODEV;
 	}
 
-	pr_debug("Found GenieZone hypervisor version %u.%u.%llu\n",
-		 gzvm_drv.hyp_version.major, gzvm_drv.hyp_version.minor,
-		 gzvm_drv.hyp_version.sub);
-
 	ret = gzvm_arch_drv_init();
 	if (ret)
 		return ret;
 
 	ret = misc_register(&gzvm_dev);
-	if (ret)
+	if (ret) {
+		dev_err(&pdev->dev, "Failed to register to misc device\n");
 		return ret;
+	}
+
+	gzvm_drv.dev = gzvm_dev.this_device;
+	dev_dbg(gzvm_dev.this_device,
+		"Found GenieZone hypervisor version %u.%u.%llu\n",
+		gzvm_drv.hyp_version.major, gzvm_drv.hyp_version.minor,
+		gzvm_drv.hyp_version.sub);
 
 	ret = gzvm_drv_irqfd_init();
 	if (ret)
-		return ret;
-
-	ret = gzvm_drv_debug_init();
-	if (ret)
-		return ret;
-
-	ret = gzvm_drv_sysfs_init();
-	if (ret)
-		return ret;
+		goto err_deregister;
 
 	ret = gzvm_query_hyp_batch_pages();
 	if (ret)
-		return ret;
+		goto err_irqfd_exit;
 
 	ret = gzvm_query_destroy_batch_pages();
 	if (ret)
-		return ret;
+		goto err_irqfd_exit;
+
+	ret = gzvm_drv_debugfs_init();
+	if (ret)
+		goto err_irqfd_exit;
 
 	return 0;
+
+err_irqfd_exit:
+	gzvm_drv_irqfd_exit();
+err_deregister:
+	misc_deregister(&gzvm_dev);
+	return ret;
 }
 
 static void gzvm_drv_remove(struct platform_device *pdev)
 {
 	gzvm_drv_irqfd_exit();
 	misc_deregister(&gzvm_dev);
-	gzvm_drv_debug_exit();
-	gzvm_drv_sysfs_exit();
+	gzvm_drv_debugfs_exit();
 }
 
 static const struct of_device_id gzvm_of_match[] = {

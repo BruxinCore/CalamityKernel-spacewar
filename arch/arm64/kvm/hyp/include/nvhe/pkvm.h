@@ -8,10 +8,11 @@
 #define __ARM64_KVM_NVHE_PKVM_H__
 
 #include <asm/kvm_pkvm.h>
+
 #include <kvm/power_domain.h>
 
 #include <nvhe/gfp.h>
-#include <nvhe/spinlock.h>
+#include <nvhe/rwlock.h>
 
 /* Sentinel: distinct from NULL and any real pkvm_hyp_vcpu pointer. */
 #define PKVM_PVMFW_ENTERED ((struct pkvm_hyp_vcpu *)-1L)
@@ -62,7 +63,7 @@ enum protected_vm_state {
 };
 
 /*
- * Holds the relevant data for running a protected vm.
+ * Holds the relevant data for running a vm in protected mode.
  */
 struct pkvm_hyp_vm {
 	struct kvm kvm;
@@ -113,7 +114,7 @@ struct pkvm_hyp_vm {
 	struct pkvm_hyp_vcpu *vcpus[];
 };
 
-struct ffa_mem_transfer *__pkvm_get_vm_ffa_transfer(u16 handle);
+struct ffa_mem_transfer *__pkvm_get_vm_ffa_transfer(u64 handle);
 
 static inline struct pkvm_hyp_vm *
 pkvm_hyp_vcpu_to_hyp_vm(struct pkvm_hyp_vcpu *hyp_vcpu)
@@ -139,11 +140,13 @@ void pkvm_hyp_vm_table_init(void *tbl);
 struct kvm_hyp_req *
 pkvm_hyp_req_reserve(struct pkvm_hyp_vcpu *hyp_vcpu, u8 type);
 
+int __pkvm_reserve_vm(void);
+void __pkvm_unreserve_vm(pkvm_handle_t handle);
 int __pkvm_init_vm(struct kvm *host_kvm, unsigned long pgd_hva);
 int __pkvm_init_vcpu(pkvm_handle_t handle, struct kvm_vcpu *host_vcpu);
+int __pkvm_reclaim_dying_guest_page(pkvm_handle_t handle, u64 gfn, u64 nr_pages);
 int __pkvm_start_teardown_vm(pkvm_handle_t handle);
 int __pkvm_finalize_teardown_vm(pkvm_handle_t handle);
-int __pkvm_reclaim_dying_guest_page(pkvm_handle_t handle, u64 pfn, u64 gfn, u8 order);
 int __pkvm_reclaim_dying_guest_ffa_resources(pkvm_handle_t handle);
 int __pkvm_notify_guest_vm_avail(pkvm_handle_t handle);
 
@@ -155,8 +158,8 @@ struct kvm *pkvm_vcpu_get_kvm(struct kvm_vcpu *vcpu);
 void pkvm_vcpu_put_kvm(struct kvm_vcpu *vcpu, struct kvm *kvm);
 
 struct pkvm_hyp_vm *get_pkvm_hyp_vm(pkvm_handle_t handle);
-void put_pkvm_hyp_vm(struct pkvm_hyp_vm *hyp_vm);
 struct pkvm_hyp_vm *get_np_pkvm_hyp_vm(pkvm_handle_t handle);
+void put_pkvm_hyp_vm(struct pkvm_hyp_vm *hyp_vm);
 
 bool kvm_handle_pvm_sysreg(struct kvm_vcpu *vcpu, u64 *exit_code);
 bool kvm_handle_pvm_restricted(struct kvm_vcpu *vcpu, u64 *exit_code);
@@ -165,6 +168,9 @@ void kvm_reset_pvm_sys_regs(struct kvm_vcpu *vcpu);
 int kvm_check_pvm_sysreg_table(void);
 
 int pkvm_reset_vcpu(struct pkvm_hyp_vcpu *hyp_vcpu);
+int pkvm_request_host_s2(struct pkvm_hyp_vcpu *hyp_vcpu, u64 *exit_code, bool rewind);
+int pkvm_refill_memcache(struct pkvm_hyp_vcpu *hyp_vcpu);
+
 
 bool kvm_handle_pvm_hvc64(struct kvm_vcpu *vcpu, u64 *exit_code);
 bool kvm_hyp_handle_hvc64(struct kvm_vcpu *vcpu, u64 *exit_code);
@@ -194,22 +200,25 @@ int pkvm_load_pvmfw_pages(struct pkvm_hyp_vm *vm, u64 ipa, phys_addr_t phys,
 			  u64 size);
 void pkvm_poison_pvmfw_pages(void);
 
-int pkvm_timer_init(void);
-void pkvm_udelay(unsigned long usecs);
+int pkvm_handle_empty_memcache(struct pkvm_hyp_vcpu *hyp_vcpu, u64 *exit_code);
+u32 hyp_vcpu_to_ffa_handle(struct pkvm_hyp_vcpu *hyp_vcpu);
+u32 vm_handle_to_ffa_handle(pkvm_handle_t vm_handle);
 
-#define MAX_POWER_DOMAINS		40
+int pkvm_timer_init(void);
+u64 pkvm_time_get(void);
+
+#define MAX_POWER_DOMAINS              40
 
 struct kvm_power_domain_ops {
 	int (*power_on)(struct kvm_power_domain *pd);
 	int (*power_off)(struct kvm_power_domain *pd);
+	ANDROID_KABI_RESERVE(1);
+	ANDROID_KABI_RESERVE(2);
 };
 
 int pkvm_init_hvc_pd(struct kvm_power_domain *pd,
 		     const struct kvm_power_domain_ops *ops);
-
 int pkvm_host_hvc_pd(u64 device_id, u64 on);
-int pkvm_init_scmi_pd(struct kvm_power_domain *pd,
-		      const struct kvm_power_domain_ops *ops);
 
 bool pkvm_device_request_mmio(struct pkvm_hyp_vcpu *hyp_vcpu, u64 *exit_code);
 bool pkvm_device_request_dma(struct pkvm_hyp_vcpu *hyp_vcpu, u64 *exit_code);
@@ -231,8 +240,6 @@ static inline int pkvm_init_power_domain(struct kvm_power_domain *pd,
 		return 0;
 	case KVM_POWER_DOMAIN_HOST_HVC:
 		return pkvm_init_hvc_pd(pd, ops);
-	case KVM_POWER_DOMAIN_ARM_SCMI:
-		return pkvm_init_scmi_pd(pd, ops);
 	default:
 		return -EOPNOTSUPP;
 	}
@@ -242,11 +249,5 @@ int pkvm_init_devices(void);
 int pkvm_device_hyp_assign_mmio(u64 pfn, u64 nr_pages);
 int pkvm_device_reclaim_mmio(u64 pfn, u64 nr_pages);
 int pkvm_host_map_guest_mmio(struct pkvm_hyp_vcpu *hyp_vcpu, u64 pfn, u64 gfn);
-int pkvm_device_register_reset(u64 phys, void *cookie,
-			       int (*cb)(void *cookie, bool host_to_guest));
-int pkvm_device_register_power_lock(u64 phys, void *cookie,
-				       int (*cb)(void *cookie, bool lock));
-u32 hyp_vcpu_to_ffa_handle(struct pkvm_hyp_vcpu *hyp_vcpu);
-u32 vm_handle_to_ffa_handle(pkvm_handle_t vm_handle);
-
+int pkvm_device_register_ops(u64 phys, struct pkvm_device_ops *ops, void *cookie);
 #endif /* __ARM64_KVM_NVHE_PKVM_H__ */

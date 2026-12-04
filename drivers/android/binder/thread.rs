@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 
-// Copyright (C) 2024 Google LLC.
+// Copyright (C) 2025 Google LLC.
 
 //! This module defines the `Thread` type, which represents a userspace thread that is using
 //! binder.
@@ -15,10 +15,11 @@ use kernel::{
     security,
     seq_file::SeqFile,
     seq_print,
+    sync::atomic::{ordering::Relaxed, Atomic},
     sync::{Arc, CondVar, SpinLock},
     task::Task,
-    types::{ARef, Either},
-    uaccess::{UserSlice, UserSliceReader},
+    types::ARef,
+    uaccess::{UserPtr, UserSlice, UserSliceReader},
     uapi,
 };
 
@@ -27,17 +28,14 @@ use crate::{
     defs::*,
     error::BinderResult,
     prio::{self, BinderPriority, PriorityState},
-    process::Process,
+    process::{GetWorkOrRegister, Process},
     ptr_align,
     stats::GLOBAL_STATS,
     transaction::{Transaction, TransactionInfo},
     BinderReturnWriter, DArc, DLArc, DTRWrap, DeliverCode, DeliverToRead,
 };
 
-use core::{
-    mem::size_of,
-    sync::atomic::{AtomicU32, Ordering},
-};
+use core::mem::size_of;
 
 fn is_aligned(value: usize, to: usize) -> bool {
     value % to == 0
@@ -289,8 +287,8 @@ pub(crate) const LOOPER_VH_MASK: u32 = LOOPER_REGISTERED | LOOPER_ENTERED | LOOP
 impl InnerThread {
     fn new(pid: i32) -> Result<Self> {
         fn next_err_id() -> u32 {
-            static EE_ID: AtomicU32 = AtomicU32::new(0);
-            EE_ID.fetch_add(1, Ordering::Relaxed)
+            static EE_ID: Atomic<u32> = Atomic::new(0);
+            EE_ID.fetch_add(1, Relaxed)
         }
 
         Ok(Self {
@@ -437,9 +435,8 @@ pub(crate) const THREAD_LAYOUT: rb_thread_layout = rb_thread_layout {
     arc_offset: Arc::<Thread>::DATA_OFFSET,
     process: offset_of!(Thread, process),
     id: offset_of!(Thread, id),
-    __bindgen_anon_1: kernel::bindings::rb_thread_layout__bindgen_ty_1 {
-        task: offset_of!(Thread, task),
-    },
+    task: offset_of!(Thread, task),
+    __kabi_reserved_backport0: 0,
     __kabi_reserved_backport1: 0,
     __kabi_reserved_backport2: 0,
     __kabi_reserved_backport3: 0,
@@ -466,9 +463,6 @@ pub(crate) struct Thread {
     links_track: AtomicTracker,
 }
 
-kernel::list::impl_has_list_links! {
-    impl HasListLinks<0> for Thread { self.links }
-}
 kernel::list::impl_list_arc_safe! {
     impl ListArcSafe<0> for Thread {
         tracked_by links_track: AtomicTracker;
@@ -476,7 +470,7 @@ kernel::list::impl_list_arc_safe! {
 }
 kernel::list::impl_list_item! {
     impl ListItem<0> for Thread {
-        using ListLinks;
+        using ListLinks { self.links };
     }
 }
 
@@ -657,8 +651,8 @@ impl Thread {
             .process
             .get_work_or_register(self, thread_has_deferred_work)
         {
-            Either::Left(work) => return Ok(Some(work)),
-            Either::Right(reg) => reg,
+            GetWorkOrRegister::Work(work) => return Ok(Some(work)),
+            GetWorkOrRegister::Register(reg) => reg,
         };
 
         let mut inner = self.inner.lock();
@@ -904,11 +898,11 @@ impl Thread {
                 view.write::<BinderFdObject>(offset, &obj_write)?;
 
                 const FD_FIELD_OFFSET: usize =
-                    ::core::mem::offset_of!(uapi::binder_fd_object, __bindgen_anon_1.fd) as usize;
+                    core::mem::offset_of!(uapi::binder_fd_object, __bindgen_anon_1.fd);
 
                 let field_offset = offset + FD_FIELD_OFFSET;
-                crate::trace::trace_transaction_fd_send(view.alloc.debug_id, fd, field_offset);
 
+                crate::trace::trace_transaction_fd_send(view.alloc.debug_id, fd, field_offset);
                 view.alloc.info_add_fd(file, field_offset, false)?;
             }
             BinderObjectRef::Ptr(obj) => {
@@ -1041,7 +1035,8 @@ impl Thread {
                     .ok_or(EINVAL)?;
 
                 let mut fda_bytes = KVec::new();
-                UserSlice::new(fda_uaddr as _, fds_len).read_all(&mut fda_bytes, GFP_KERNEL)?;
+                UserSlice::new(UserPtr::from_addr(fda_uaddr as _), fds_len)
+                    .read_all(&mut fda_bytes, GFP_KERNEL)?;
 
                 if fds_len != fda_bytes.len() {
                     pr_err_ratelimited!(
@@ -1089,7 +1084,8 @@ impl Thread {
             let mut end_of_previous_fixup = sg_entry.offset;
             let offset_end = sg_entry.offset.checked_add(sg_entry.length).ok_or(EINVAL)?;
 
-            let mut reader = UserSlice::new(sg_entry.sender_uaddr as _, sg_entry.length).reader();
+            let mut reader =
+                UserSlice::new(UserPtr::from_addr(sg_entry.sender_uaddr), sg_entry.length).reader();
             for fixup in &mut sg_entry.pointer_fixups {
                 let (fixup_len, fixup_offset) = match fixup {
                     PointerFixupEntry::Fixup { target_offset, .. } => {
@@ -1425,9 +1421,9 @@ impl Thread {
         info.from_tid = self.id;
         info.code = td.transaction_data.code;
         info.flags = td.transaction_data.flags;
-        info.data_ptr = trd_data_ptr.buffer as usize;
+        info.data_ptr = UserPtr::from_addr(trd_data_ptr.buffer as usize);
         info.data_size = td.transaction_data.data_size as usize;
-        info.offsets_ptr = trd_data_ptr.offsets as usize;
+        info.offsets_ptr = UserPtr::from_addr(trd_data_ptr.offsets as usize);
         info.offsets_size = td.transaction_data.offsets_size as usize;
         info.buffers_size = td.buffers_size as usize;
         // SAFETY: Above `read` call initializes all bytes, so this union read is ok.
@@ -1440,8 +1436,7 @@ impl Thread {
 
     #[inline(never)]
     fn transaction(self: &Arc<Self>, cmd: u32, reader: &mut UserSliceReader) -> Result<()> {
-        // SAFETY: All zeros valid for this type.
-        let mut info = unsafe { core::mem::zeroed::<TransactionInfo>() };
+        let mut info = TransactionInfo::zeroed();
         self.read_transaction_info(cmd, reader, &mut info)?;
 
         self.clear_extended_error(info.debug_id);
@@ -1478,7 +1473,7 @@ impl Thread {
         if info.reply != 0 {
             info.report_netlink(info.reply, &self.process.ctx);
             if let Some(errno) = info.errno {
-                let error_line: &dyn core::fmt::Display = match &info.error_line {
+                let error_line: &dyn kernel::fmt::Display = match &info.error_line {
                     Some(line) => line,
                     None => &0,
                 };
@@ -1530,8 +1525,8 @@ impl Thread {
                 return Err(EINVAL.into());
             }
             inner.current_transaction = Some(transaction.clone_arc());
-            // We push the completion as a deferred work so that we wait for the reply before returning
-            // to userland.
+            // We push the completion as a deferred work so that we wait for the reply before
+            // returning to userland.
             inner.push_work_deferred(list_completion);
         }
 
@@ -1666,7 +1661,8 @@ impl Thread {
     fn write(self: &Arc<Self>, req: &mut BinderWriteRead) -> Result {
         let write_start = req.write_buffer.wrapping_add(req.write_consumed);
         let write_len = req.write_size.saturating_sub(req.write_consumed);
-        let mut reader = UserSlice::new(write_start as _, write_len as _).reader();
+        let mut reader =
+            UserSlice::new(UserPtr::from_addr(write_start as _), write_len as _).reader();
 
         while reader.len() >= size_of::<u32>() && self.inner.lock().return_work.is_unused() {
             let before = reader.len();
@@ -1735,7 +1731,7 @@ impl Thread {
         let read_start = req.read_buffer.wrapping_add(req.read_consumed);
         let read_len = req.read_size.saturating_sub(req.read_consumed);
         let mut writer = BinderReturnWriter::new(
-            UserSlice::new(read_start as _, read_len as _).writer(),
+            UserSlice::new(UserPtr::from_addr(read_start as _), read_len as _).writer(),
             self,
         );
         let (in_pool, has_transaction, thread_todo, use_proc_queue) = {
@@ -1799,7 +1795,9 @@ impl Thread {
 
         // Write BR_SPAWN_LOOPER if the process needs more threads for its pool.
         if has_noop_placeholder && in_pool && self.process.needs_thread() {
-            let mut writer = UserSlice::new(req.read_buffer as _, req.read_size as _).writer();
+            let mut writer =
+                UserSlice::new(UserPtr::from_addr(req.read_buffer as _), req.read_size as _)
+                    .writer();
             writer.write(&BR_SPAWN_LOOPER)?;
         }
         Ok(())
@@ -1886,7 +1884,7 @@ impl Thread {
 
 #[pin_data]
 struct ThreadError {
-    error_code: AtomicU32,
+    error_code: Atomic<u32>,
     pid: i32,
     #[pin]
     links_track: AtomicTracker,
@@ -1895,7 +1893,7 @@ struct ThreadError {
 impl ThreadError {
     fn try_new(pid: i32) -> Result<DArc<Self>> {
         DTRWrap::arc_pin_init(pin_init!(Self {
-            error_code: AtomicU32::new(BR_OK),
+            error_code: Atomic::new(BR_OK),
             pid,
             links_track <- AtomicTracker::new(),
         }))
@@ -1903,11 +1901,11 @@ impl ThreadError {
     }
 
     fn set_error_code(&self, code: u32) {
-        self.error_code.store(code, Ordering::Relaxed);
+        self.error_code.store(code, Relaxed);
     }
 
     fn is_unused(&self) -> bool {
-        self.error_code.load(Ordering::Relaxed) == BR_OK
+        self.error_code.load(Relaxed) == BR_OK
     }
 }
 
@@ -1917,14 +1915,14 @@ impl DeliverToRead for ThreadError {
         _thread: &Thread,
         writer: &mut BinderReturnWriter<'_>,
     ) -> Result<bool> {
-        let code = self.error_code.load(Ordering::Relaxed);
-        self.error_code.store(BR_OK, Ordering::Relaxed);
+        let code = self.error_code.load(Relaxed);
+        self.error_code.store(BR_OK, Relaxed);
         writer.write_code(code)?;
         Ok(true)
     }
 
     fn cancel(self: DArc<Self>) {
-        let code = self.error_code.load(Ordering::Relaxed);
+        let code = self.error_code.load(Relaxed);
         if code != BR_OK {
             binder_debug!(
                 pid = self.pid,
@@ -1933,7 +1931,6 @@ impl DeliverToRead for ThreadError {
             );
         }
     }
-    fn on_thread_selected(&self, _thread: &Thread) {}
 
     fn should_sync_wakeup(&self) -> bool {
         false
@@ -1944,7 +1941,7 @@ impl DeliverToRead for ThreadError {
             m,
             "{}transaction error: {}\n",
             prefix,
-            self.error_code.load(Ordering::Relaxed)
+            self.error_code.load(Relaxed)
         );
         Ok(())
     }

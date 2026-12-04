@@ -662,6 +662,20 @@ static int cc2_write(struct device *dev, enum hwmon_sensor_types type, u32 attr,
 	}
 }
 
+static int cc2_request_data_ready(struct cc2_data *data, struct device *dev)
+{
+	int ret = 0;
+
+	if (data->irq_ready > 0)
+		ret = devm_request_threaded_irq(dev, data->irq_ready, NULL,
+						cc2_ready_interrupt,
+						IRQF_ONESHOT |
+						IRQF_TRIGGER_RISING,
+						dev_name(dev), data);
+
+	return ret;
+}
+
 static int cc2_get_irqs(struct cc2_data *data, struct device *dev)
 {
 	data->irq_ready = fwnode_irq_get_byname(dev_fwnode(dev), "ready");
@@ -683,20 +697,6 @@ static int cc2_get_irqs(struct cc2_data *data, struct device *dev)
 		data->rh_alarm.high_alarm_visible = true;
 
 	return 0;
-}
-
-static int cc2_request_data_ready(struct cc2_data *data, struct device *dev)
-{
-	int ret = 0;
-
-	if (data->irq_ready > 0)
-		ret = devm_request_threaded_irq(dev, data->irq_ready, NULL,
-						cc2_ready_interrupt,
-						IRQF_ONESHOT |
-						IRQF_TRIGGER_RISING,
-						dev_name(dev), data);
-
-	return ret;
 }
 
 static const struct hwmon_channel_info *cc2_info[] = {

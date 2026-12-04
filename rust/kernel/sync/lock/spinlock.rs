@@ -4,7 +4,10 @@
 //!
 //! This module allows Rust code to use the kernel's `spinlock_t`.
 use super::*;
-use crate::{interrupt::LocalInterruptDisabled, macros::kunit_tests};
+use crate::{
+    interrupt::LocalInterruptDisabled,
+    prelude::*, //
+};
 
 /// Creates a [`SpinLock`] initialiser with the given name and a newly-created lock class.
 ///
@@ -26,7 +29,7 @@ pub use new_spinlock;
 /// unlocked, at which point another CPU will be allowed to make progress.
 ///
 /// Instances of [`SpinLock`] need a lock class and to be pinned. The recommended way to create such
-/// instances is with the [`pin_init`](crate::pin_init) and [`new_spinlock`] macros.
+/// instances is with the [`pin_init`](pin_init::pin_init) and [`new_spinlock`] macros.
 ///
 /// # Examples
 ///
@@ -137,33 +140,11 @@ unsafe impl Backend for SpinLockBackend {
             None
         }
     }
-}
 
-/// Helper for creating a raw unlocked `bindings::raw_spinlock_t`.
-///
-/// For use in statics containing raw spinlocks.
-#[doc(alias("__SPIN_LOCK_UNLOCKED", "DEFINE_SPINLOCK"))]
-pub(crate) const fn raw_spin_lock_unlocked(name: &'static CStr) -> bindings::raw_spinlock_t {
-    // Silence unused variable warnings.
-    #[cfg(not(CONFIG_DEBUG_LOCK_ALLOC))]
-    let _ = name;
-
-    bindings::raw_spinlock_t {
-        raw_lock: bindings::__ARCH_SPIN_LOCK_UNLOCKED,
-
-        #[cfg(CONFIG_DEBUG_SPINLOCK)]
-        magic: bindings::SPINLOCK_MAGIC,
-        #[cfg(CONFIG_DEBUG_SPINLOCK)]
-        owner_cpu: u32::MAX,
-        #[cfg(CONFIG_DEBUG_SPINLOCK)]
-        owner: usize::MAX as *mut crate::ffi::c_void,
-
-        #[cfg(CONFIG_DEBUG_LOCK_ALLOC)]
-        dep_map: kernel::sync::lockdep::raw_lockdep_map(
-            name,
-            kernel::sync::lockdep::LD_WAIT_SPIN,
-            kernel::sync::lockdep::LD_WAIT_INV,
-        ),
+    #[inline]
+    unsafe fn assert_is_held(ptr: *mut Self::State) {
+        // SAFETY: The `ptr` pointer is guaranteed to be valid and initialized before use.
+        unsafe { bindings::spin_assert_is_held(ptr) }
     }
 }
 
@@ -342,6 +323,12 @@ unsafe impl Backend for SpinLockIrqBackend {
             None
         }
     }
+
+    #[inline]
+    unsafe fn assert_is_held(ptr: *mut Self::State) {
+        // SAFETY: The `ptr` pointer is guaranteed to be valid and initialized before use.
+        unsafe { bindings::spin_assert_is_held(ptr) }
+    }
 }
 
 impl<T: ?Sized> Lock<T, SpinLockIrqBackend> {
@@ -385,7 +372,6 @@ impl<T: ?Sized> Lock<T, SpinLockIrqBackend> {
 mod tests {
     use super::*;
     use crate::{
-        prelude::*,
         sync::*,
         workqueue::{
             self,
@@ -460,6 +446,7 @@ mod tests {
         }
     }
 
+    #[test]
     fn spinlock_irq_condvar() -> Result {
         let testdata = Test::new()?;
 
@@ -475,9 +462,32 @@ mod tests {
         assert_eq!(state.value, 2);
         Ok(())
     }
+}
 
-    #[test]
-    fn test_spinlock_irq_condvar() {
-        spinlock_irq_condvar().expect("spinlock_irq_condvar test failed");
+/// Helper for creating a raw unlocked `bindings::raw_spinlock_t`.
+///
+/// For use in statics containing raw spinlocks.
+#[doc(alias("__SPIN_LOCK_UNLOCKED", "DEFINE_SPINLOCK"))]
+pub(crate) const fn raw_spin_lock_unlocked(name: &'static CStr) -> bindings::raw_spinlock_t {
+    // Silence unused variable warnings.
+    #[cfg(not(CONFIG_DEBUG_LOCK_ALLOC))]
+    let _ = name;
+
+    bindings::raw_spinlock_t {
+        raw_lock: bindings::__ARCH_SPIN_LOCK_UNLOCKED,
+
+        #[cfg(CONFIG_DEBUG_SPINLOCK)]
+        magic: bindings::SPINLOCK_MAGIC,
+        #[cfg(CONFIG_DEBUG_SPINLOCK)]
+        owner_cpu: u32::MAX,
+        #[cfg(CONFIG_DEBUG_SPINLOCK)]
+        owner: usize::MAX as *mut c_void,
+
+        #[cfg(CONFIG_DEBUG_LOCK_ALLOC)]
+        dep_map: kernel::sync::lockdep::raw_lockdep_map(
+            name,
+            kernel::sync::lockdep::LD_WAIT_SPIN,
+            kernel::sync::lockdep::LD_WAIT_INV,
+        ),
     }
 }

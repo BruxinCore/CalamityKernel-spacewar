@@ -35,7 +35,7 @@ int usb_offload_get(struct usb_device *udev)
 		goto err_rpm;
 	}
 
-	spin_lock(usb_get_offload_lock(udev));
+	spin_lock(&udev->offload_lock);
 
 	if (udev->offload_pm_locked) {
 		ret = -EAGAIN;
@@ -45,7 +45,7 @@ int usb_offload_get(struct usb_device *udev)
 	udev->offload_usage++;
 
 err:
-	spin_unlock(usb_get_offload_lock(udev));
+	spin_unlock(&udev->offload_lock);
 	pm_runtime_put_autosuspend(&udev->dev);
 err_rpm:
 	usb_put_dev(udev);
@@ -76,7 +76,7 @@ int usb_offload_put(struct usb_device *udev)
 		goto err_rpm;
 	}
 
-	spin_lock(usb_get_offload_lock(udev));
+	spin_lock(&udev->offload_lock);
 
 	if (udev->offload_pm_locked) {
 		ret = -EAGAIN;
@@ -88,7 +88,7 @@ int usb_offload_put(struct usb_device *udev)
 		udev->offload_usage--;
 
 err:
-	spin_unlock(usb_get_offload_lock(udev));
+	spin_unlock(&udev->offload_lock);
 	pm_runtime_put_autosuspend(&udev->dev);
 err_rpm:
 	usb_put_dev(udev);
@@ -145,8 +145,8 @@ EXPORT_SYMBOL_GPL(usb_offload_check);
  */
 void usb_offload_set_pm_locked(struct usb_device *udev, bool locked)
 {
-	spin_lock(usb_get_offload_lock(udev));
+	spin_lock(&udev->offload_lock);
 	udev->offload_pm_locked = locked;
-	spin_unlock(usb_get_offload_lock(udev));
+	spin_unlock(&udev->offload_lock);
 }
 EXPORT_SYMBOL_GPL(usb_offload_set_pm_locked);

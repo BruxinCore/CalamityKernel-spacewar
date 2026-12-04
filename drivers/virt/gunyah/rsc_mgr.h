@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * Copyright (c) 2022-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 #ifndef __GUNYAH_RSC_MGR_PRIV_H
 #define __GUNYAH_RSC_MGR_PRIV_H
@@ -8,6 +8,7 @@
 #include <linux/gunyah.h>
 #include <linux/notifier.h>
 #include <linux/types.h>
+#include <linux/android_kabi.h>
 
 #define GUNYAH_VMID_INVAL U16_MAX
 #define GUNYAH_MEM_HANDLE_INVAL U32_MAX
@@ -51,6 +52,7 @@ enum gunyah_rm_vm_status {
 	GUNYAH_RM_VM_STATUS_RESET_FAILED	= 12,
 	/* clang-format on */
 };
+ANDROID_KABI_ENUMERATOR_IGNORE(gunyah_rm_vm_status, GUNYAH_RM_VM_STATUS_RESET_FAILED);
 
 struct gunyah_rm_vm_status_payload {
 	__le16 vmid;
@@ -155,5 +157,6 @@ int gunyah_rm_platform_pre_demand_page(struct gunyah_rm *rm, u16 vmid,
 int gunyah_rm_platform_reclaim_demand_page(struct gunyah_rm *rm, u16 vmid,
 					   enum gunyah_pagetable_access access,
 					   struct folio *folio);
+int gunyah_rm_get_log(struct gunyah_rm *rm, u16 vmid, u64 *addr, u64 *size);
 
 #endif

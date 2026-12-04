@@ -8,7 +8,7 @@
  * It does not include things exported by binderfs to Rust Binder since this
  * file is not included as input to bindgen.
  *
- * Copyright (C) 2024 Google LLC.
+ * Copyright (C) 2025 Google LLC.
  */
 
 #ifndef _LINUX_RUST_BINDER_INTERNAL_H

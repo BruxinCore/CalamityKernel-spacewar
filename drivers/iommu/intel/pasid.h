@@ -22,13 +22,6 @@
 #define is_pasid_enabled(entry)		(((entry)->lo >> 3) & 0x1)
 #define get_pasid_dir_size(entry)	(1 << ((((entry)->lo >> 9) & 0x7) + 7))
 
-/*
- * Domain ID reserved for pasid entries programmed for first-level
- * only and pass-through transfer modes.
- */
-#define FLPT_DEFAULT_DID		1
-#define NUM_RESERVED_DID		2
-
 #define PASID_FLAG_NESTED		BIT(1)
 #define PASID_FLAG_PAGE_SNOOP		BIT(2)
 
@@ -54,7 +47,6 @@ struct pasid_entry {
 /* The representative of a PASID table */
 struct pasid_table {
 	void			*table;		/* pasid table pointer */
-	int			order;		/* page order of pasid table */
 	u32			max_pasid;	/* max pasid */
 };
 
@@ -146,6 +138,24 @@ static inline u16
 pasid_get_domain_id(struct pasid_entry *pe)
 {
 	return (u16)(READ_ONCE(pe->val[1]) & GENMASK_ULL(15, 0));
+}
+
+/*
+ * Get the FLPTPTR (First Level Page Table Pointer) field (Bit 140 ~ 191)
+ * of a scalable mode PASID entry.
+ */
+static inline u64 pasid_get_flptr(struct pasid_entry *pe)
+{
+	return (u64)(READ_ONCE(pe->val[2]) & VTD_PAGE_MASK);
+}
+
+/*
+ * Get the SLPTPTR (Second Level Page Table Pointer) field (Bit 12 ~ 63)
+ * of a scalable mode PASID entry.
+ */
+static inline u64 pasid_get_slptr(struct pasid_entry *pe)
+{
+	return (u64)(READ_ONCE(pe->val[0]) & VTD_PAGE_MASK);
 }
 
 /*
@@ -309,25 +319,56 @@ static inline void pasid_set_eafe(struct pasid_entry *pe)
 extern unsigned int intel_pasid_max_id;
 int intel_pasid_alloc_table(struct device *dev);
 void intel_pasid_free_table(struct device *dev);
+#ifndef __PKVM_HYP__
 struct pasid_table *intel_pasid_get_table(struct device *dev);
-int intel_pasid_setup_first_level(struct intel_iommu *iommu,
-				  struct device *dev, pgd_t *pgd,
-				  u32 pasid, u16 did, int flags);
+int intel_pasid_setup_first_level(struct intel_iommu *iommu, struct device *dev,
+				  phys_addr_t fsptptr, u32 pasid, u16 did,
+				  int flags);
 int intel_pasid_setup_second_level(struct intel_iommu *iommu,
 				   struct dmar_domain *domain,
 				   struct device *dev, u32 pasid);
+#else
+struct pasid_table *intel_pasid_get_table(struct pkvm_device *dev);
+int intel_pasid_setup_first_level(struct intel_iommu *iommu,
+				  struct dmar_domain *domain,
+				  struct pkvm_device *dev,
+				  phys_addr_t fsptptr, u32 pasid, u16 did,
+				  int flags);
+int intel_pasid_setup_second_level(struct intel_iommu *iommu,
+				   struct dmar_domain *domain,
+				   struct pkvm_device *dev, u16 did, u32 pasid);
+#endif
 int intel_pasid_setup_dirty_tracking(struct intel_iommu *iommu,
 				     struct device *dev, u32 pasid,
 				     bool enabled);
 int intel_pasid_setup_pass_through(struct intel_iommu *iommu,
 				   struct device *dev, u32 pasid);
+#ifndef __PKVM_HYP__
 int intel_pasid_setup_nested(struct intel_iommu *iommu, struct device *dev,
 			     u32 pasid, struct dmar_domain *domain);
+#else
+int intel_pasid_setup_nested(struct intel_iommu *iommu, struct pkvm_device *dev,
+			     u32 pasid, u16 did, struct dmar_domain *domain,
+			     bool force_snoop);
+#endif
+#ifndef __PKVM_HYP__
 void intel_pasid_tear_down_entry(struct intel_iommu *iommu,
 				 struct device *dev, u32 pasid,
 				 bool fault_ignore);
+#else
+void intel_pasid_tear_down_entry(struct intel_iommu *iommu,
+				 struct pkvm_device *dev, u32 pasid,
+				 bool fault_ignore,
+				 struct dmar_domain **domain);
+#endif
 void intel_pasid_setup_page_snoop_control(struct intel_iommu *iommu,
 					  struct device *dev, u32 pasid);
 int intel_pasid_setup_sm_context(struct device *dev);
 void intel_pasid_teardown_sm_context(struct device *dev);
+
+#ifndef __PKVM_HYP__
+int device_pasid_table_setup(struct device *dev, u8 bus, u8 devfn);
+#else
+int device_pasid_table_setup(struct pkvm_device *dev, u8 bus, u8 devfn);
+#endif
 #endif /* __INTEL_PASID_H */

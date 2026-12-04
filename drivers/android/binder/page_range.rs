@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 
-// Copyright (C) 2024 Google LLC.
+// Copyright (C) 2025 Google LLC.
 
 //! This module has utilities for managing a page range where unused pages may be reclaimed by a
 //! vma shrinker.
@@ -30,10 +30,10 @@ use kernel::{
     page::{Page, PAGE_SHIFT, PAGE_SIZE},
     prelude::*,
     str::CStr,
-    sync::{Mutex, SpinLock},
+    sync::{aref::ARef, Mutex, SpinLock},
     task::Pid,
-    types::ARef,
-    types::{FromBytes, Opaque},
+    transmute::FromBytes,
+    types::Opaque,
     uaccess::UserSliceReader,
 };
 
@@ -74,9 +74,7 @@ impl Shrinker {
         }
 
         // SAFETY: The field is not yet used, so we can initialize it.
-        let ret = unsafe {
-            bindings::__list_lru_init(self.list_lru.get(), false, ptr::null_mut(), ptr::null_mut())
-        };
+        let ret = unsafe { bindings::__list_lru_init(self.list_lru.get(), false, ptr::null_mut()) };
         if ret != 0 {
             return Err(Error::from_errno(ret));
         }
@@ -147,11 +145,7 @@ pub(crate) struct ShrinkablePageRange {
 }
 
 // We do not define any ops. For now, used only to check identity of vmas.
-static BINDER_VM_OPS: AssertSync<bindings::vm_operations_struct> =
-    // SAFETY: All zeros is valid value for `vm_operations_struct`.
-    AssertSync(unsafe {
-        MaybeUninit::<bindings::vm_operations_struct>::zeroed().assume_init()
-    });
+static BINDER_VM_OPS: AssertSync<bindings::vm_operations_struct> = AssertSync(pin_init::zeroed());
 
 // To ensure that we do not accidentally install pages into or zap pages from the wrong vma, we
 // check its vm_ops and private data before using it.
@@ -703,15 +697,15 @@ unsafe extern "C" fn rust_shrink_scan(
     unsafe {
         bindings::list_lru_walk(
             list_lru,
-            Some(bindings::rust_shrink_free_page_wrap),
+            Some(rust_shrink_free_page),
             ptr::null_mut(),
             nr_to_scan,
         )
     }
 }
 
-const LRU_SKIP: bindings::lru_status = bindings::lru_status_LRU_SKIP;
-const LRU_REMOVED_ENTRY: bindings::lru_status = bindings::lru_status_LRU_REMOVED_RETRY;
+const LRU_SKIP: bindings::lru_status = bindings::lru_status::LRU_SKIP;
+const LRU_REMOVED_ENTRY: bindings::lru_status = bindings::lru_status::LRU_REMOVED_RETRY;
 
 /// # Safety
 /// Called by the shrinker.
@@ -719,7 +713,6 @@ const LRU_REMOVED_ENTRY: bindings::lru_status = bindings::lru_status_LRU_REMOVED
 unsafe extern "C" fn rust_shrink_free_page(
     item: *mut bindings::list_head,
     lru: *mut bindings::list_lru_one,
-    lru_lock: *mut bindings::spinlock_t,
     _cb_arg: *mut c_void,
 ) -> bindings::lru_status {
     // Fields that should survive after unlocking the lru lock.
@@ -786,11 +779,11 @@ unsafe extern "C" fn rust_shrink_free_page(
     }
 
     // SAFETY: The lru lock is locked when this method is called.
-    unsafe { bindings::spin_unlock(lru_lock) };
+    unsafe { bindings::spin_unlock(&raw mut (*lru).lock) };
 
     if let Some(vma) = check_vma(&vma_read, range_ptr) {
-        let user_page_addr = vma_addr + (page_index << PAGE_SHIFT);
         crate::trace::trace_unmap_user_start(pid, page_index);
+        let user_page_addr = vma_addr + (page_index << PAGE_SHIFT);
         vma.zap_page_range_single(user_page_addr, PAGE_SIZE);
         crate::trace::trace_unmap_user_end(pid, page_index);
     }
@@ -799,9 +792,6 @@ unsafe extern "C" fn rust_shrink_free_page(
     drop(mm_mutex);
     drop(mm);
     drop(page);
-
-    // SAFETY: We just unlocked the lru lock, but it should be locked when we return.
-    unsafe { bindings::spin_lock(lru_lock) };
 
     LRU_REMOVED_ENTRY
 }

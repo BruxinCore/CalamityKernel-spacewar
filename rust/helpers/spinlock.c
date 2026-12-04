@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0
 
-#include <linux/export.h>
 #include <linux/spinlock.h>
 
 __rust_helper void rust_helper___spin_lock_init(spinlock_t *lock,
@@ -31,6 +30,11 @@ __rust_helper void rust_helper_spin_unlock(spinlock_t *lock)
 __rust_helper int rust_helper_spin_trylock(spinlock_t *lock)
 {
 	return spin_trylock(lock);
+}
+
+__rust_helper void rust_helper_spin_assert_is_held(spinlock_t *lock)
+{
+	lockdep_assert_held(lock);
 }
 
 __rust_helper void rust_helper_spin_lock_irq_disable(spinlock_t *lock)

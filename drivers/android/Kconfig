@@ -5,8 +5,22 @@ config ANDROID_BINDER_IPC
 	bool "Android Binder IPC Driver"
 	depends on MMU
 	depends on NET
+	depends on EVENT_TRACING
 	default n
 	help
+	  Binder is used in Android for both communication between processes,
+	  and remote method invocation.
+
+	  This means one Android process can call a method/routine in another
+	  Android process, using Binder to identify, invoke and pass arguments
+	  between said processes.
+
+config ANDROID_BINDER_IPC_RUST
+	tristate "Rust version of Android Binder IPC Driver"
+	depends on RUST && MMU && NET
+	help
+	  This enables the Rust implementation of the Binder driver.
+
 	  Binder is used in Android for both communication between processes,
 	  and remote method invocation.
 
@@ -38,17 +52,16 @@ config ANDROID_BINDER_DEVICES
 	  created. Each binder device has its own context manager, and is
 	  therefore logically separated from the other devices.
 
-source "drivers/android/binder/Kconfig"
-
-config ANDROID_BINDER_IPC_SELFTEST
-	bool "Android Binder IPC Driver Selftest"
-	depends on ANDROID_BINDER_IPC
+config ANDROID_BINDER_ALLOC_KUNIT_TEST
+	tristate "KUnit Tests for Android Binder Alloc" if !KUNIT_ALL_TESTS
+	depends on ANDROID_BINDER_IPC && KUNIT
+	default KUNIT_ALL_TESTS
 	help
-	  This feature allows binder selftest to run.
+	  This feature builds the binder alloc KUnit tests.
 
-	  Binder selftest checks the allocation and free of binder buffers
-	  exhaustively with combinations of various buffer sizes and
-	  alignments.
+	  Each test case runs using a pared-down binder_alloc struct and
+	  test-specific freelist, which allows this KUnit module to be loaded
+	  for testing without interfering with a running system.
 
 config ANDROID_VENDOR_HOOKS
 	bool "Android Vendor Hooks"
@@ -72,6 +85,7 @@ config ANDROID_DEBUG_KINFO
 
 config ANDROID_KABI_RESERVE
 	bool "Android KABI reserve padding"
+	depends on 64BIT
 	default y
 	help
 	  This option enables the padding that the Android GKI kernel adds
@@ -88,6 +102,7 @@ config ANDROID_KABI_RESERVE
 
 config ANDROID_VENDOR_OEM_DATA
 	bool "Android vendor and OEM data padding"
+	depends on 64BIT
 	default y
 	help
 	  This option enables the padding that the Android GKI kernel adds
@@ -105,20 +120,10 @@ config ANDROID_VENDOR_OEM_DATA
 
 	  If even slightly unsure, say Y.
 
-config ANDROID_WRAPFD_LEGACY
-	bool "WrapFD Driver"
-	depends on MMU
-	help
-	  Enable WrapFD driver to control ability to map a file
-
-	  WrapFD allows wrapping an fd representing a memory buffer into a new
-	  file supporting ioctl API for file ownership that controls ability to
-	  map the file.
-
 config ANDROID_WRAPFD_KUNIT_TEST
 	tristate "KUnit test for wrapfd driver" if !KUNIT_ALL_TESTS
 	depends on KUNIT
-	depends on ANDROID_WRAPFD || ANDROID_WRAPFD_LEGACY
+	depends on ANDROID_WRAPFD
 	default KUNIT_ALL_TESTS
 	help
 	  This builds the wrapfd driver unit test.
@@ -127,15 +132,6 @@ config ANDROID_WRAPFD_KUNIT_TEST
 	  to the KUnit documentation in Documentation/dev-tools/kunit/.
 
 	  If unsure, say N.
-
-config GUEST_DMA_PROXY
-	tristate "Guest DMA-Buf Proxy Driver"
-	select DMA_SHARED_BUFFER
-	help
-	  This driver provides an ioctl interface for guest userspace to convert
-	  hypervisor-injected physical address ranges (e.g., from host shared memory)
-	  into standard dma-buf file descriptors.
-	  Say Y or M here if building a kernel for Microdroid or guest pVMs.
 
 source "drivers/android/wrapfd/Kconfig"
 

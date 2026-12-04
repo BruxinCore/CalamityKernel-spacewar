@@ -1133,8 +1133,8 @@ static int redrat3_dev_probe(struct usb_interface *intf,
 	return 0;
 
 led_free:
-	/* ANDROID: rc_unregister_device() also frees rr3->rc in this tree */
 	rc_unregister_device(rr3->rc);
+	/* ANDROID: rc_unregister_device() has freed it */
 	rr3->rc = NULL;
 	led_classdev_unregister(&rr3->led);
 redrat_free:

@@ -43,8 +43,8 @@ static __must_check inline bool may_use_simd(void) {
 
 DEFINE_LOCK_GUARD_1(ksimd,
 		    struct user_fpsimd_state,
-		    __kernel_neon_begin(_T->lock),
-		    __kernel_neon_end(_T->lock))
+		    kernel_neon_begin(_T->lock),
+		    kernel_neon_end(_T->lock))
 
 #define __scoped_ksimd(_label)					\
 	for (struct user_fpsimd_state __uninitialized __st;	\

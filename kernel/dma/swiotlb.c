@@ -64,6 +64,8 @@
 
 #define INVALID_PHYS_ADDR (~(phys_addr_t)0)
 
+#define DMA_POOL_FLAGS_NO_DECRYPT	(uintptr_t)BIT(0)
+
 /**
  * struct io_tlb_slot - IO TLB slot descriptor
  * @orig_addr:	The original address corresponding to a mapped entry.
@@ -902,7 +904,7 @@ static void swiotlb_bounce(struct device *dev, phys_addr_t tlb_addr, size_t size
 		size = alloc_size;
 	}
 
-	if (PageHighMem(pfn_to_page(PFN_DOWN(orig_addr)))) {
+	if (PhysHighMem(orig_addr)) {
 		unsigned long pfn = PFN_DOWN(orig_addr);
 		unsigned int offset = orig_addr & ~PAGE_MASK;
 		struct page *page;
@@ -1236,7 +1238,7 @@ static int swiotlb_find_slots(struct device *dev, phys_addr_t orig_addr,
 	nslabs = nr_slots(alloc_size);
 	phys_limit = min_not_zero(*dev->dma_mask, dev->bus_dma_limit);
 	pool = swiotlb_alloc_pool(dev, nslabs, nslabs, 1, phys_limit,
-				  GFP_NOWAIT | __GFP_NOWARN);
+				  GFP_NOWAIT);
 	if (!pool)
 		return -1;
 
@@ -1823,9 +1825,12 @@ static int rmem_swiotlb_device_init(struct reserved_mem *rmem,
 {
 	struct io_tlb_mem *mem = rmem->priv;
 	unsigned long nslabs = rmem->size >> IO_TLB_SHIFT;
+	bool no_decrypt = (uintptr_t)mem & DMA_POOL_FLAGS_NO_DECRYPT;
 
 	/* Set Per-device io tlb area to one */
 	unsigned int nareas = 1;
+
+	mem = (struct io_tlb_mem *)((uintptr_t)mem & ~DMA_POOL_FLAGS_NO_DECRYPT);
 
 	if (PageHighMem(pfn_to_page(PHYS_PFN(rmem->base)))) {
 		dev_err(dev, "Restricted DMA pool must be accessible within the linear mapping.");
@@ -1859,8 +1864,9 @@ static int rmem_swiotlb_device_init(struct reserved_mem *rmem,
 			return -ENOMEM;
 		}
 
-		set_memory_decrypted((unsigned long)phys_to_virt(rmem->base),
-				     rmem->size >> PAGE_SHIFT);
+		if (!no_decrypt)
+			set_memory_decrypted((unsigned long)phys_to_virt(rmem->base),
+					     rmem->size >> PAGE_SHIFT);
 		swiotlb_init_io_tlb_pool(pool, rmem->base, phys_to_virt(rmem->base),
 					 nslabs,
 					 false, nareas);
@@ -1876,6 +1882,9 @@ static int rmem_swiotlb_device_init(struct reserved_mem *rmem,
 
 		swiotlb_create_debugfs_files(mem, rmem->name);
 	}
+
+	if (no_decrypt)
+		dev_info(dev, "is using undecrypted restricted DMA pool %s\n", rmem->name);
 
 	dev->dma_io_tlb_mem = mem;
 
@@ -1902,6 +1911,10 @@ static int __init rmem_swiotlb_setup(struct reserved_mem *rmem)
 	    of_get_flat_dt_prop(node, "linux,dma-default", NULL) ||
 	    of_get_flat_dt_prop(node, "no-map", NULL))
 		return -EINVAL;
+
+	/* It's too early to allocate memory, so signal this in the priv pointer. */
+	rmem->priv = (void *)(of_get_flat_dt_prop(node, "no-decrypt", NULL) ?
+			      DMA_POOL_FLAGS_NO_DECRYPT : 0);
 
 	rmem->ops = &rmem_swiotlb_ops;
 	pr_info("Reserved memory: created restricted DMA pool at %pa, size %ld MiB\n",

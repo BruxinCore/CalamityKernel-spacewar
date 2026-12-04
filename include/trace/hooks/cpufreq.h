@@ -20,6 +20,10 @@ DECLARE_HOOK(android_vh_cpufreq_online,
 	TP_PROTO(struct cpufreq_policy *policy),
 	TP_ARGS(policy));
 
+DECLARE_RESTRICTED_HOOK(android_rvh_cpufreq_transition,
+	TP_PROTO(struct cpufreq_policy *policy),
+	TP_ARGS(policy), 1);
+
 DECLARE_RESTRICTED_HOOK(android_rvh_cpufreq_create_policy,
 	TP_PROTO(struct cpufreq_policy *policy),
 	TP_ARGS(policy), 1);
@@ -42,10 +46,6 @@ DECLARE_HOOK(android_vh_cpufreq_target,
 	TP_PROTO(struct cpufreq_policy *policy, unsigned int *target_freq,
 		unsigned int old_target_freq),
 	TP_ARGS(policy, target_freq, old_target_freq));
-
-DECLARE_RESTRICTED_HOOK(android_rvh_cpufreq_transition,
-	TP_PROTO(struct cpufreq_policy *policy),
-	TP_ARGS(policy), 1);
 
 DECLARE_RESTRICTED_HOOK(android_rvh_scmi_limit_notify_cb,
 	TP_PROTO(bool *done, struct device *cpu_dev, unsigned int limit_freq_khz),

@@ -21,13 +21,15 @@
  *
  */
 
-#include <linux/kthread.h>
+#include <linux/export.h>
 #include <linux/module.h>
 #include <linux/sched.h>
 #include <linux/slab.h>
 #include <linux/wait.h>
 
 #include <drm/gpu_scheduler.h>
+
+#include "sched_internal.h"
 
 static struct kmem_cache *sched_fence_slab;
 

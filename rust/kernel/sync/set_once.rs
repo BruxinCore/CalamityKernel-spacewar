@@ -2,14 +2,11 @@
 
 //! A container that can be initialized at most once.
 
-use core::{
-    cell::UnsafeCell,
-    mem::MaybeUninit,
-    sync::atomic::{
-        AtomicU32,
-        Ordering::{Acquire, Relaxed, Release},
-    },
+use super::atomic::{
+    ordering::{Acquire, Relaxed, Release},
+    Atomic,
 };
+use core::{cell::UnsafeCell, mem::MaybeUninit};
 
 /// A container that can be populated at most once. Thread safe.
 ///
@@ -44,7 +41,7 @@ use core::{
 /// assert_eq!(Some(42u8), value.copy());
 /// ```
 pub struct SetOnce<T> {
-    init: AtomicU32,
+    init: Atomic<u32>,
     value: UnsafeCell<MaybeUninit<T>>,
 }
 
@@ -62,7 +59,7 @@ impl<T> SetOnce<T> {
         // INVARIANT: The container is empty and we initialize `init` to `0`.
         Self {
             value: UnsafeCell::new(MaybeUninit::uninit()),
-            init: AtomicU32::new(0),
+            init: Atomic::new(0),
         }
     }
 
@@ -88,7 +85,7 @@ impl<T> SetOnce<T> {
         //  - We write the valid value `1` to `init`.
         //  - Only one thread can succeed in this write, so we have exclusive access after the
         //    write.
-        if let Ok(0) = self.init.compare_exchange(0, 1, Relaxed, Relaxed) {
+        if let Ok(0) = self.init.cmpxchg(0, 1, Relaxed) {
             // SAFETY: By the type invariants of `Self`, the fact that we succeeded in writing `1`
             // to `self.init` means we obtained exclusive access to `self.value`.
             unsafe { core::ptr::write(self.value.get().cast(), value) };

@@ -34,27 +34,6 @@ TRACE_EVENT(binder_ioctl,
 	TP_printk("cmd=0x%x arg=0x%lx", __entry->cmd, __entry->arg)
 );
 
-DECLARE_EVENT_CLASS(binder_lock_class,
-	TP_PROTO(const char *tag),
-	TP_ARGS(tag),
-	TP_STRUCT__entry(
-		__field(const char *, tag)
-	),
-	TP_fast_assign(
-		__entry->tag = tag;
-	),
-	TP_printk("tag=%s", __entry->tag)
-);
-
-#define DEFINE_BINDER_LOCK_EVENT(name)	\
-DEFINE_EVENT(binder_lock_class, name,	\
-	TP_PROTO(const char *func), \
-	TP_ARGS(func))
-
-DEFINE_BINDER_LOCK_EVENT(binder_lock);
-DEFINE_BINDER_LOCK_EVENT(binder_locked);
-DEFINE_BINDER_LOCK_EVENT(binder_unlock);
-
 DECLARE_EVENT_CLASS(binder_function_return_class,
 	TP_PROTO(int ret),
 	TP_ARGS(ret),
@@ -352,7 +331,7 @@ TRACE_EVENT(binder_update_page_range,
 	TP_fast_assign(
 		__entry->proc = alloc->pid;
 		__entry->allocate = allocate;
-		__entry->offset = start - alloc->buffer;
+		__entry->offset = start - alloc->vm_start;
 		__entry->size = end - start;
 	),
 	TP_printk("proc=%d allocate=%d offset=%zu size=%zu",
@@ -451,9 +430,8 @@ TRACE_EVENT(binder_netlink_report,
 	TP_PROTO(const char *context,
 		 struct binder_transaction *t,
 		 u32 data_size,
-		 u32 error,
-		 int is_reply),
-	TP_ARGS(context, t, data_size, error, is_reply),
+		 u32 error),
+	TP_ARGS(context, t, data_size, error),
 	TP_STRUCT__entry(
 		__field(const char *, context)
 		__field(u32, error)
@@ -473,7 +451,7 @@ TRACE_EVENT(binder_netlink_report,
 		__entry->from_tid = t->from_tid;
 		__entry->to_pid = t->to_proc ? t->to_proc->pid : 0;
 		__entry->to_tid = t->to_thread ? t->to_thread->pid : 0;
-		__entry->is_reply = is_reply;
+		__entry->is_reply = t->is_reply;
 		__entry->flags = t->flags;
 		__entry->code = t->code;
 		__entry->data_size = data_size;

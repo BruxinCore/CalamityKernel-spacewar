@@ -6,7 +6,7 @@
 
 #include <asm/paravirt_types.h>
 
-#ifndef __ASSEMBLY__
+#ifndef __ASSEMBLER__
 struct mm_struct;
 #endif
 
@@ -15,7 +15,7 @@ struct mm_struct;
 #include <asm/asm.h>
 #include <asm/nospec-branch.h>
 
-#ifndef __ASSEMBLY__
+#ifndef __ASSEMBLER__
 #include <linux/bug.h>
 #include <linux/types.h>
 #include <linux/cpumask.h>
@@ -89,11 +89,6 @@ static inline void __flush_tlb_multi(const struct cpumask *cpumask,
 				      const struct flush_tlb_info *info)
 {
 	PVOP_VCALL2(mmu.flush_tlb_multi, cpumask, info);
-}
-
-static inline void paravirt_tlb_remove_table(struct mmu_gather *tlb, void *table)
-{
-	PVOP_VCALL2(mmu.tlb_remove_table, tlb, table);
 }
 
 static inline void paravirt_arch_exit_mmap(struct mm_struct *mm)
@@ -180,33 +175,24 @@ static inline void __write_cr4(unsigned long x)
 	PVOP_VCALL1(cpu.write_cr4, x);
 }
 
-extern noinstr void pv_native_wbinvd(void);
-
-static __always_inline void wbinvd(void)
-{
-	PVOP_ALT_VCALL0(cpu.wbinvd, "wbinvd", ALT_NOT_XEN);
-}
-
-static inline u64 paravirt_read_msr(unsigned msr)
+static inline u64 paravirt_read_msr(u32 msr)
 {
 	return PVOP_CALL1(u64, cpu.read_msr, msr);
 }
 
-static inline void paravirt_write_msr(unsigned msr,
-				      unsigned low, unsigned high)
+static inline void paravirt_write_msr(u32 msr, u64 val)
 {
-	PVOP_VCALL3(cpu.write_msr, msr, low, high);
+	PVOP_VCALL2(cpu.write_msr, msr, val);
 }
 
-static inline u64 paravirt_read_msr_safe(unsigned msr, int *err)
+static inline int paravirt_read_msr_safe(u32 msr, u64 *val)
 {
-	return PVOP_CALL2(u64, cpu.read_msr_safe, msr, err);
+	return PVOP_CALL2(int, cpu.read_msr_safe, msr, val);
 }
 
-static inline int paravirt_write_msr_safe(unsigned msr,
-					  unsigned low, unsigned high)
+static inline int paravirt_write_msr_safe(u32 msr, u64 val)
 {
-	return PVOP_CALL3(int, cpu.write_msr_safe, msr, low, high);
+	return PVOP_CALL2(int, cpu.write_msr_safe, msr, val);
 }
 
 #define rdmsr(msr, val1, val2)			\
@@ -216,54 +202,45 @@ do {						\
 	val2 = _l >> 32;			\
 } while (0)
 
-#define wrmsr(msr, val1, val2)			\
-do {						\
-	paravirt_write_msr(msr, val1, val2);	\
-} while (0)
+static __always_inline void wrmsr(u32 msr, u32 low, u32 high)
+{
+	paravirt_write_msr(msr, (u64)high << 32 | low);
+}
 
-#define rdmsrl(msr, val)			\
+#define rdmsrq(msr, val)			\
 do {						\
 	val = paravirt_read_msr(msr);		\
 } while (0)
 
-static inline void wrmsrl(unsigned msr, u64 val)
+static inline void wrmsrq(u32 msr, u64 val)
 {
-	wrmsr(msr, (u32)val, (u32)(val>>32));
+	paravirt_write_msr(msr, val);
 }
 
-#define wrmsr_safe(msr, a, b)	paravirt_write_msr_safe(msr, a, b)
+static inline int wrmsrq_safe(u32 msr, u64 val)
+{
+	return paravirt_write_msr_safe(msr, val);
+}
 
 /* rdmsr with exception handling */
 #define rdmsr_safe(msr, a, b)				\
 ({							\
-	int _err;					\
-	u64 _l = paravirt_read_msr_safe(msr, &_err);	\
+	u64 _l;						\
+	int _err = paravirt_read_msr_safe((msr), &_l);	\
 	(*a) = (u32)_l;					\
-	(*b) = _l >> 32;				\
+	(*b) = (u32)(_l >> 32);				\
 	_err;						\
 })
 
-static inline int rdmsrl_safe(unsigned msr, unsigned long long *p)
+static __always_inline int rdmsrq_safe(u32 msr, u64 *p)
 {
-	int err;
-
-	*p = paravirt_read_msr_safe(msr, &err);
-	return err;
+	return paravirt_read_msr_safe(msr, p);
 }
 
-static inline unsigned long long paravirt_read_pmc(int counter)
+static __always_inline u64 rdpmc(int counter)
 {
 	return PVOP_CALL1(u64, cpu.read_pmc, counter);
 }
-
-#define rdpmc(counter, low, high)		\
-do {						\
-	u64 _l = paravirt_read_pmc(counter);	\
-	low = (u32)_l;				\
-	high = _l >> 32;			\
-} while (0)
-
-#define rdpmcl(counter, val) ((val) = paravirt_read_pmc(counter))
 
 static inline void paravirt_alloc_ldt(struct desc_struct *ldt, unsigned entries)
 {
@@ -486,8 +463,6 @@ static inline void set_p4d(p4d_t *p4dp, p4d_t p4d)
 	PVOP_VCALL2(mmu.set_p4d, p4dp, val);
 }
 
-#if CONFIG_PGTABLE_LEVELS >= 5
-
 static inline p4d_t __p4d(p4dval_t val)
 {
 	p4dval_t ret = PVOP_ALT_CALLEE1(p4dval_t, mmu.make_p4d, val,
@@ -518,8 +493,6 @@ static inline void __set_pgd(pgd_t *pgdp, pgd_t pgd)
 	if (pgtable_l5_enabled())					\
 		set_pgd(pgdp, native_make_pgd(0));			\
 } while (0)
-
-#endif  /* CONFIG_PGTABLE_LEVELS == 5 */
 
 static inline void p4d_clear(p4d_t *p4dp)
 {
@@ -708,6 +681,119 @@ static __always_inline unsigned long arch_local_irq_save(void)
 }
 #endif
 
+DECLARE_STATIC_KEY_FALSE(pv_mmio);
+
+static __always_inline unsigned char pv_readb(const volatile void __iomem *addr)
+{
+	return PVOP_CALL1(unsigned char, mmio.raw_readb, addr);
+}
+
+static __always_inline unsigned short pv_readw(const volatile void __iomem *addr)
+{
+	return PVOP_CALL1(unsigned short, mmio.raw_readw, addr);
+}
+
+static __always_inline unsigned int pv_readl(const volatile void __iomem *addr)
+{
+	return PVOP_CALL1(unsigned int, mmio.raw_readl, addr);
+}
+
+static __always_inline unsigned char pv_readb_relaxed(const volatile void __iomem *addr)
+{
+	return PVOP_CALL1(unsigned char, mmio.raw_readb_relaxed, addr);
+}
+
+static __always_inline unsigned short pv_readw_relaxed(const volatile void __iomem *addr)
+{
+	return PVOP_CALL1(unsigned short, mmio.raw_readw_relaxed, addr);
+}
+
+static __always_inline unsigned int pv_readl_relaxed(const volatile void __iomem *addr)
+{
+	return PVOP_CALL1(unsigned int, mmio.raw_readl_relaxed, addr);
+}
+
+static __always_inline void pv_writeb(unsigned char val, volatile void __iomem *addr)
+{
+	PVOP_VCALL2(mmio.raw_writeb, val, addr);
+}
+
+static __always_inline void pv_writew(unsigned short val, volatile void __iomem *addr)
+{
+	PVOP_VCALL2(mmio.raw_writew, val, addr);
+}
+
+static __always_inline void pv_writel(unsigned int val, volatile void __iomem *addr)
+{
+	PVOP_VCALL2(mmio.raw_writel, val, addr);
+}
+
+static __always_inline void pv_writeb_relaxed(unsigned char val, volatile void __iomem *addr)
+{
+	PVOP_VCALL2(mmio.raw_writeb_relaxed, val, addr);
+}
+
+static __always_inline void pv_writew_relaxed(unsigned short val, volatile void __iomem *addr)
+{
+	PVOP_VCALL2(mmio.raw_writew_relaxed, val, addr);
+}
+
+static __always_inline void pv_writel_relaxed(unsigned int val, volatile void __iomem *addr)
+{
+	PVOP_VCALL2(mmio.raw_writel_relaxed, val, addr);
+}
+
+#ifdef CONFIG_X86_64
+static __always_inline u64 pv_readq(const volatile void __iomem *addr)
+{
+	return PVOP_CALL1(u64, mmio.raw_readq, addr);
+}
+
+static __always_inline u64 pv_readq_relaxed(const volatile void __iomem *addr)
+{
+	return PVOP_CALL1(u64, mmio.raw_readq_relaxed, addr);
+}
+
+static __always_inline void pv_writeq(u64 val, volatile void __iomem *addr)
+{
+	PVOP_VCALL2(mmio.raw_writeq, val, addr);
+}
+
+static __always_inline void pv_writeq_relaxed(u64 val, volatile void __iomem *addr)
+{
+	PVOP_VCALL2(mmio.raw_writeq_relaxed, val, addr);
+}
+#endif
+
+static __always_inline unsigned char pv_pci_mmcfg_readb(const volatile void __iomem *addr)
+{
+	return PVOP_CALL1(unsigned char, mmio.pci_mmcfg_readb, addr);
+}
+
+static __always_inline unsigned short pv_pci_mmcfg_readw(const volatile void __iomem *addr)
+{
+	return PVOP_CALL1(unsigned short, mmio.pci_mmcfg_readw, addr);
+}
+
+static __always_inline unsigned int pv_pci_mmcfg_readl(const volatile void __iomem *addr)
+{
+	return PVOP_CALL1(unsigned int, mmio.pci_mmcfg_readl, addr);
+}
+
+static __always_inline void pv_pci_mmcfg_writeb(unsigned char val, volatile void __iomem *addr)
+{
+	PVOP_VCALL2(mmio.pci_mmcfg_writeb, val, addr);
+}
+
+static __always_inline void pv_pci_mmcfg_writew(unsigned short val, volatile void __iomem *addr)
+{
+	PVOP_VCALL2(mmio.pci_mmcfg_writew, val, addr);
+}
+
+static __always_inline void pv_pci_mmcfg_writel(unsigned int val, volatile void __iomem *addr)
+{
+	PVOP_VCALL2(mmio.pci_mmcfg_writel, val, addr);
+}
 
 /* Make sure as little as possible of this mess escapes. */
 #undef PARAVIRT_CALL
@@ -727,7 +813,7 @@ static __always_inline unsigned long arch_local_irq_save(void)
 extern void default_banner(void);
 void native_pv_lock_init(void) __init;
 
-#else  /* __ASSEMBLY__ */
+#else  /* __ASSEMBLER__ */
 
 #ifdef CONFIG_X86_64
 #ifdef CONFIG_PARAVIRT_XXL
@@ -747,18 +833,18 @@ void native_pv_lock_init(void) __init;
 #endif /* CONFIG_PARAVIRT_XXL */
 #endif	/* CONFIG_X86_64 */
 
-#endif /* __ASSEMBLY__ */
+#endif /* __ASSEMBLER__ */
 #else  /* CONFIG_PARAVIRT */
 # define default_banner x86_init_noop
 
-#ifndef __ASSEMBLY__
+#ifndef __ASSEMBLER__
 static inline void native_pv_lock_init(void)
 {
 }
 #endif
 #endif /* !CONFIG_PARAVIRT */
 
-#ifndef __ASSEMBLY__
+#ifndef __ASSEMBLER__
 #ifndef CONFIG_PARAVIRT_XXL
 static inline void paravirt_enter_mmap(struct mm_struct *mm)
 {
@@ -776,5 +862,5 @@ static inline void paravirt_set_cap(void)
 {
 }
 #endif
-#endif /* __ASSEMBLY__ */
+#endif /* __ASSEMBLER__ */
 #endif /* _ASM_X86_PARAVIRT_H */

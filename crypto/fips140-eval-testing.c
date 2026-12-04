@@ -19,6 +19,7 @@
 #define inline inline __attribute__((__always_inline__)) __gnu_inline \
        __inline_maybe_unused notrace
 #undef BUILD_FIPS140_KO
+#define NEED_FIPS140_EVAL_TESTING_DECLS
 
 /*
  * Since this .c file contains real module parameters for fips140.ko, it needs
@@ -29,7 +30,6 @@
 #undef __DISABLE_EXPORTS
 
 #include <crypto/aes.h>
-#include <crypto/hash.h>
 #include <crypto/sha2.h>
 #include <linux/cdev.h>
 #include <linux/fs.h>
@@ -165,46 +165,22 @@ static noinline_for_stack bool fips140_test_zeroization_aes(void)
 
 static noinline_for_stack bool fips140_test_zeroization_hmac_sha512(void)
 {
-	struct crypto_shash *tfm;
 	u8 raw_key[32];
 	u8 data[SHA512_BLOCK_SIZE];
+	struct hmac_sha512_ctx ctx;
 	u8 mac[SHA512_DIGEST_SIZE];
-	int err;
-
-	tfm = crypto_alloc_shash("hmac(sha512)", 0, 0);
-	if (IS_ERR(tfm)) {
-		pr_err("failed to allocate hmac tfm (%ld)\n", PTR_ERR(tfm));
-		return false;
-	}
 
 	get_random_bytes(raw_key, sizeof(raw_key));
-	err = crypto_shash_setkey(tfm, raw_key, sizeof(raw_key));
+	hmac_sha512_init_usingrawkey(&ctx, raw_key, sizeof(raw_key));
 	memzero_explicit(raw_key, sizeof(raw_key));
-	if (err) {
-		pr_err("HMAC key preparation failed\n");
-		crypto_free_shash(tfm);
-		return false;
-	}
 
-	{
-		SHASH_DESC_ON_STACK(desc, tfm);
-		const size_t descsize = crypto_shash_descsize(tfm);
-		bool ok;
-
-		desc->tfm = tfm;
-		crypto_shash_init(desc);
-		get_random_bytes(data, sizeof(data));
-		crypto_shash_update(desc, data, sizeof(data));
-		fips140_begin_zeroization_test("HMAC-SHA512 context",
-					       shash_desc_ctx(desc), descsize);
-		crypto_shash_final(desc, mac);
-		shash_desc_zero(desc);
-		ok = fips140_end_zeroization_test("HMAC-SHA512 context",
-						  shash_desc_ctx(desc),
-						  descsize);
-		crypto_free_shash(tfm);
-		return ok;
-	}
+	get_random_bytes(data, sizeof(data));
+	hmac_sha512_update(&ctx, data, sizeof(data));
+	fips140_begin_zeroization_test("HMAC-SHA512 context", &ctx,
+				       sizeof(ctx));
+	hmac_sha512_final(&ctx, mac);
+	return fips140_end_zeroization_test("HMAC-SHA512 context", &ctx,
+					    sizeof(ctx));
 }
 
 /* Run zeroization tests for selected cases. */

@@ -435,7 +435,7 @@ static void svc_rdma_build_arg_xdr(struct svc_rqst *rqstp,
  */
 static bool xdr_count_read_segments(struct svc_rdma_recv_ctxt *rctxt, __be32 *p)
 {
-	unsigned int maxlen = (rctxt->rc_maxpages - 2) << PAGE_SHIFT;
+	unsigned int maxlen = rctxt->rc_maxpages << PAGE_SHIFT;
 	unsigned int total_len = 0;
 
 	rctxt->rc_call_pcl.cl_count = 0;
@@ -454,8 +454,7 @@ static bool xdr_count_read_segments(struct svc_rdma_recv_ctxt *rctxt, __be32 *p)
 		if (length > maxlen)
 			return false;
 		total_len += length;
-		if (PAGE_ALIGN(total_len + rctxt->rc_byte_len -
-			       xdr_stream_pos(&rctxt->rc_stream)) > maxlen)
+		if (PAGE_ALIGN(total_len) > maxlen)
 			return false;
 		if (position) {
 			if (position & 3)

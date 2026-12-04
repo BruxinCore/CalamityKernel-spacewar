@@ -11,7 +11,6 @@
 #define _KUNIT_TRY_CATCH_H
 
 #include <linux/types.h>
-#include <linux/android_kabi.h>
 
 typedef void (*kunit_try_catch_func_t)(void *);
 
@@ -48,9 +47,8 @@ struct kunit_try_catch {
 	int try_result;
 	kunit_try_catch_func_t try;
 	kunit_try_catch_func_t catch;
+	unsigned long timeout;
 	void *context;
-
-	ANDROID_KABI_RESERVE(1);
 };
 
 void kunit_try_catch_run(struct kunit_try_catch *try_catch, void *context);

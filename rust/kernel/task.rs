@@ -9,7 +9,8 @@ use crate::{
     ffi::{c_int, c_long, c_uint},
     mm::MmWithUser,
     pid_namespace::PidNamespace,
-    types::{ARef, NotThreadSafe, Opaque},
+    sync::aref::ARef,
+    types::{NotThreadSafe, Opaque},
 };
 use core::{
     cmp::{Eq, PartialEq},
@@ -76,7 +77,7 @@ macro_rules! current {
 /// incremented when creating `State` and decremented when it is dropped:
 ///
 /// ```
-/// use kernel::{task::Task, types::ARef};
+/// use kernel::{task::Task, sync::aref::ARef};
 ///
 /// struct State {
 ///     creator: ARef<Task>,
@@ -173,6 +174,7 @@ impl Task {
     /// Callers must ensure that the returned object is only used to access a [`CurrentTask`]
     /// within the task context that was active when this function was called. For more details,
     /// see the invariants section for [`CurrentTask`].
+    #[inline]
     pub unsafe fn current() -> impl Deref<Target = CurrentTask> {
         struct TaskRef {
             task: *const CurrentTask,
@@ -217,27 +219,31 @@ impl Task {
     }
 
     /// Returns the UID of the given task.
+    #[inline]
     pub fn uid(&self) -> Kuid {
         // SAFETY: It's always safe to call `task_uid` on a valid task.
         Kuid::from_raw(unsafe { bindings::task_uid(self.as_ptr()) })
     }
 
     /// Returns the effective UID of the given task.
+    #[inline]
     pub fn euid(&self) -> Kuid {
         // SAFETY: It's always safe to call `task_euid` on a valid task.
         Kuid::from_raw(unsafe { bindings::task_euid(self.as_ptr()) })
     }
 
     /// Determines whether the given task has pending signals.
+    #[inline]
     pub fn signal_pending(&self) -> bool {
         // SAFETY: It's always safe to call `signal_pending` on a valid task.
         unsafe { bindings::signal_pending(self.as_ptr()) != 0 }
     }
 
     /// Returns task's pid namespace with elevated reference count
+    #[inline]
     pub fn get_pid_ns(&self) -> Option<ARef<PidNamespace>> {
         // SAFETY: By the type invariant, we know that `self.0` is valid.
-        let ptr = unsafe { bindings::task_get_pid_ns(self.0.get()) };
+        let ptr = unsafe { bindings::task_get_pid_ns(self.as_ptr()) };
         if ptr.is_null() {
             None
         } else {
@@ -250,6 +256,7 @@ impl Task {
 
     /// Returns the given task's pid in the provided pid namespace.
     #[doc(alias = "task_tgid_nr_ns")]
+    #[inline]
     pub fn tgid_nr_ns(&self, pidns: Option<&PidNamespace>) -> Pid {
         let pidns = match pidns {
             Some(pidns) => pidns.as_ptr(),
@@ -259,10 +266,11 @@ impl Task {
         // PidNamespace that we can use as a pointer or we received an empty PidNamespace and
         // thus pass a null pointer. The underlying C function is safe to be used with NULL
         // pointers.
-        unsafe { bindings::task_tgid_nr_ns(self.0.get(), pidns) }
+        unsafe { bindings::task_tgid_nr_ns(self.as_ptr(), pidns) }
     }
 
     /// Wakes up the task.
+    #[inline]
     pub fn wake_up(&self) {
         // SAFETY: It's always safe to call `wake_up_process` on a valid task, even if the task
         // running.
@@ -270,12 +278,14 @@ impl Task {
     }
 
     /// Check if the task has the given capability without logging to the audit log.
+    #[inline]
     pub fn has_capability_noaudit(&self, capability: i32) -> bool {
         // SAFETY: By the type invariant, we know that `self.0.get()` is valid.
         unsafe { bindings::has_capability_noaudit(self.0.get(), capability) }
     }
 
     /// Returns the current scheduling policy.
+    #[inline]
     pub fn policy(&self) -> u32 {
         // SAFETY: The file is valid because the shared reference guarantees a nonzero refcount.
         //
@@ -286,6 +296,7 @@ impl Task {
     }
 
     /// Returns the current normal priority.
+    #[inline]
     pub fn normal_prio(&self) -> i32 {
         // SAFETY: The file is valid because the shared reference guarantees a nonzero refcount.
         //
@@ -296,6 +307,7 @@ impl Task {
     }
 
     /// Get the rlimit value for RTPRIO.
+    #[inline]
     pub fn rlimit_rtprio(&self) -> i32 {
         // SAFETY: By the type invariant, we know that `self.0.get()` is valid, and RLIMIT_RTPRIO
         // is a valid limit type.
@@ -303,6 +315,7 @@ impl Task {
     }
 
     /// Get the rlimit value for NICE, converted to a nice value.
+    #[inline]
     pub fn rlimit_nice(&self) -> i32 {
         // SAFETY: By the type invariant, we know that `self.0.get()` is valid, and RLIMIT_NICE
         // is a valid limit type.
@@ -317,6 +330,7 @@ impl Task {
 
     /// Set the scheduling properties for this task without checking whether the task is allowed to
     /// set them.
+    #[inline]
     pub fn sched_setscheduler_nocheck(
         &self,
         policy: i32,
@@ -333,6 +347,7 @@ impl Task {
     }
 
     /// Set the nice value of this task.
+    #[inline]
     pub fn set_user_nice(&self, nice: i32) {
         unsafe { bindings::set_user_nice(self.0.get(), nice as _) };
     }
@@ -426,12 +441,14 @@ impl CurrentTask {
 }
 
 // SAFETY: The type invariants guarantee that `Task` is always refcounted.
-unsafe impl crate::types::AlwaysRefCounted for Task {
+unsafe impl crate::sync::aref::AlwaysRefCounted for Task {
+    #[inline]
     fn inc_ref(&self) {
         // SAFETY: The existence of a shared reference means that the refcount is nonzero.
         unsafe { bindings::get_task_struct(self.as_ptr()) };
     }
 
+    #[inline]
     unsafe fn dec_ref(obj: ptr::NonNull<Self>) {
         // SAFETY: The safety requirements guarantee that the refcount is nonzero.
         unsafe { bindings::put_task_struct(obj.cast().as_ptr()) }
@@ -486,3 +503,27 @@ impl PartialEq for Kuid {
 }
 
 impl Eq for Kuid {}
+
+/// Annotation for functions that can sleep.
+///
+/// Equivalent to the C side [`might_sleep()`], this function serves as
+/// a debugging aid and a potential scheduling point.
+///
+/// This function can only be used in a nonatomic context.
+///
+/// [`might_sleep()`]: https://docs.kernel.org/driver-api/basics.html#c.might_sleep
+#[track_caller]
+#[inline]
+pub fn might_sleep() {
+    #[cfg(CONFIG_DEBUG_ATOMIC_SLEEP)]
+    {
+        let loc = core::panic::Location::caller();
+        let file = kernel::file_from_location(loc);
+
+        // SAFETY: `file.as_ptr()` is valid for reading and guaranteed to be nul-terminated.
+        unsafe { crate::bindings::__might_sleep(file.as_ptr().cast(), loc.line() as i32) }
+    }
+
+    // SAFETY: Always safe to call.
+    unsafe { crate::bindings::might_resched() }
+}

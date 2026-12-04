@@ -29,7 +29,7 @@ static const struct device_type bt_link = {
  * is down, and sysfs doesn't support move zombie device,
  * so we should move the device before conn device is destroyed.
  */
-static int __match_tty(struct device *dev, void *data)
+static int __match_tty(struct device *dev, const void *data)
 {
 	return !strncmp(dev_name(dev), "rfcomm", 6);
 }

@@ -13,6 +13,8 @@
 #include <linux/cpumask.h>
 #include <linux/ktime.h>
 
+#include <trace/hooks/pm_domain.h>
+
 static int dev_update_qos_constraint(struct device *dev, void *data)
 {
 	s64 *constraint_ns_p = data;
@@ -182,6 +184,11 @@ static bool __default_power_down_ok(struct dev_pm_domain *pd,
 	struct pm_domain_data *pdd;
 	s64 min_off_time_ns;
 	s64 off_on_time_ns;
+	bool allow = true;
+
+	trace_android_vh_allow_domain_state(genpd, state, &allow);
+	if (!allow)
+		return false;
 
 	off_on_time_ns = genpd->states[state].power_off_latency_ns +
 		genpd->states[state].power_on_latency_ns;
@@ -354,6 +361,12 @@ static bool cpu_power_down_ok(struct dev_pm_domain *pd)
 	s64 cpu_constraint, global_constraint;
 	s64 idle_duration_ns;
 	int cpu, i;
+	bool ret = false;
+	bool done = false;
+
+	trace_android_vh_cpu_domain_power_down_ok(genpd, &ret, &done);
+	if (done)
+		return ret;
 
 	/* Validate dev PM QoS constraints. */
 	if (!_default_power_down_ok(pd, now))
@@ -406,6 +419,8 @@ static bool cpu_power_down_ok(struct dev_pm_domain *pd)
 		    (global_constraint >= (genpd->states[i].power_on_latency_ns +
 		    genpd->states[i].power_off_latency_ns))) {
 			genpd->state_idx = i;
+			genpd->gd->last_enter = now;
+			genpd->gd->reflect_residency = true;
 			return true;
 		}
 	} while (--i >= 0);

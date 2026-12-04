@@ -22,6 +22,8 @@
 
 static DEFINE_XARRAY(pviommu_groups);
 
+static unsigned long pgsize_bitmap;
+
 struct pviommu_domain {
 	struct iommu_domain		domain;
 	unsigned long			id; /* pKVM domain ID. */
@@ -92,24 +94,21 @@ static void pviommu_domain_remove_map(struct pviommu_domain *pv_domain,
 	/* Range can cover multiple entries. */
 	while (start < end) {
 		MA_STATE(mas, &pv_domain->mappings, start, end);
-		u64 entry;
+		u64 entry = xa_to_value(mas_find(&mas, start));
 		u64 old_start, old_end;
 
-		mtree_lock(mas.tree);
-		entry = xa_to_value(mas_find(&mas, start));
 		old_start = mas.index;
 		old_end = mas.last;
 		mas_erase(&mas);
-		if (start > old_start) {
-			MA_STATE(mas_border, &pv_domain->mappings, old_start, start - 1);
-			WARN_ON(mas_store_gfp(&mas_border, xa_mk_value(entry), GFP_ATOMIC));
-		}
-		if (old_end > end) {
-			MA_STATE(mas_border, &pv_domain->mappings, end + 1, old_end);
-			WARN_ON(mas_store_gfp(&mas_border, xa_mk_value(entry + end - old_start + 1),
-				GFP_ATOMIC));
-		}
-		mtree_unlock(mas.tree);
+		/* Insert the rest if not removed. */
+		if (start > old_start)
+			mtree_store_range(&pv_domain->mappings, old_start, start - 1,
+					  xa_mk_value(entry), GFP_KERNEL);
+
+		if (old_end > end)
+			mtree_store_range(&pv_domain->mappings, end + 1, old_end,
+					  xa_mk_value(entry + end - old_start + 1), GFP_KERNEL);
+
 		start = old_end + 1;
 	}
 }
@@ -117,11 +116,8 @@ static void pviommu_domain_remove_map(struct pviommu_domain *pv_domain,
 static u64 pviommu_domain_find(struct pviommu_domain *pv_domain, u64 key)
 {
 	MA_STATE(mas, &pv_domain->mappings, key, key);
-	void *entry;
+	void *entry = mas_find(&mas, key);
 
-	mtree_lock(mas.tree);
-	entry = mas_find(&mas, key);
-	mtree_unlock(mas.tree);
 	/* No entry. */
 	if (!xa_is_value(entry))
 		return 0;
@@ -225,19 +221,15 @@ static void pviommu_remove_dev_pasid(struct device *dev, ioasid_t pasid,
 		if (res.a0 != SMCCC_RET_SUCCESS)
 			dev_err(dev, "Failed to detach_dev sid %d, err %ld\n", sid, res.a0);
 	}
-
-	if (!pasid)
-		master->domain = NULL;
 }
 
-static void pviommu_detach_dev(struct pviommu_master *master)
+static void pviommu_detach_dev(struct pviommu_master *master, struct iommu_domain *domain)
 {
-	if (master->domain)
-		pviommu_remove_dev_pasid(master->dev, 0, &master->domain->domain);
+	pviommu_remove_dev_pasid(master->dev, 0, domain);
 }
 
 static int pviommu_set_dev_pasid(struct iommu_domain *domain,
-				 struct device *dev, ioasid_t pasid)
+				 struct device *dev, ioasid_t pasid, struct iommu_domain *old)
 {
 	int ret = 0, i;
 	struct arm_smccc_res res;
@@ -250,10 +242,8 @@ static int pviommu_set_dev_pasid(struct iommu_domain *domain,
 	if (!fwspec)
 		return -ENOENT;
 
-	if (!pasid && master->domain) {
-		pviommu_detach_dev(master);
-		master->domain = pv_domain;
-	}
+	if (old)
+		pviommu_remove_dev_pasid(dev, pasid, old);
 
 	for (i = 0; i < fwspec->num_ids; i++) {
 		sid = fwspec->ids[i];
@@ -281,17 +271,15 @@ static int pviommu_set_dev_pasid(struct iommu_domain *domain,
 
 static int pviommu_attach_dev(struct iommu_domain *domain, struct device *dev)
 {
-	return pviommu_set_dev_pasid(domain, dev, 0);
+	struct iommu_domain *old = iommu_get_domain_for_dev(dev);
+
+	return pviommu_set_dev_pasid(domain, dev, 0, old);
 }
 
-static struct iommu_domain *pviommu_domain_alloc(unsigned int type)
+static struct iommu_domain *pviommu_domain_alloc_paging(struct device *dev)
 {
 	struct pviommu_domain *pv_domain;
 	struct arm_smccc_res res;
-
-	if (type != IOMMU_DOMAIN_UNMANAGED &&
-	    type != IOMMU_DOMAIN_DMA)
-		return ERR_PTR(-EOPNOTSUPP);
 
 	pv_domain = kzalloc(sizeof(*pv_domain), GFP_KERNEL);
 	if (!pv_domain)
@@ -307,7 +295,7 @@ static struct iommu_domain *pviommu_domain_alloc(unsigned int type)
 	}
 
 	pv_domain->id = res.a1;
-
+	pv_domain->domain.pgsize_bitmap = pgsize_bitmap;
 	return &pv_domain->domain;
 }
 
@@ -315,7 +303,7 @@ static struct platform_driver pkvm_pviommu_driver;
 
 static struct pviommu *pviommu_get_by_fwnode(struct fwnode_handle *fwnode)
 {
-	struct device *dev = driver_find_device_by_fwnode(&pkvm_pviommu_driver.driver, fwnode);
+	struct device *dev = bus_find_device_by_fwnode(&platform_bus_type, fwnode);
 
 	put_device(dev);
 	return dev ? dev_get_drvdata(dev) : NULL;
@@ -351,8 +339,9 @@ static struct iommu_device *pviommu_probe_device(struct device *dev)
 static void pviommu_release_device(struct device *dev)
 {
 	struct pviommu_master *master = dev_iommu_priv_get(dev);
+	struct iommu_domain *domain = iommu_get_domain_for_dev(dev);
 
-	pviommu_detach_dev(master);
+	pviommu_detach_dev(master, domain);
 }
 
 static int pviommu_of_xlate(struct device *dev, const struct of_phandle_args *args)
@@ -402,8 +391,7 @@ static struct iommu_ops pviommu_ops = {
 	.of_xlate		= pviommu_of_xlate,
 	.probe_device		= pviommu_probe_device,
 	.release_device		= pviommu_release_device,
-	.domain_alloc		= pviommu_domain_alloc,
-	.remove_dev_pasid	= pviommu_remove_dev_pasid,
+	.domain_alloc_paging		= pviommu_domain_alloc_paging,
 	.owner			= THIS_MODULE,
 	.default_domain_ops = &(const struct iommu_domain_ops) {
 		.attach_dev	= pviommu_attach_dev,
@@ -433,9 +421,12 @@ static int pviommu_probe(struct platform_device *pdev)
 	if (res.a0 < 0)
 		return -ENODEV;
 
+	pgsize_bitmap = res.a0;
+
 	/* Hardcoded value for now as there is now way to probe this information. */
 	pv->iommu.max_pasids = 256;
-	pviommu_ops.pgsize_bitmap = res.a0;
+
+	platform_set_drvdata(pdev, pv);
 
 	ret = iommu_device_sysfs_add(&pv->iommu, dev, NULL,
 				     "pviommu.%pa", &pv->id);
@@ -445,8 +436,6 @@ static int pviommu_probe(struct platform_device *pdev)
 		dev_err(dev, "Couldn't register %d\n", ret);
 		iommu_device_sysfs_remove(&pv->iommu);
 	}
-
-	platform_set_drvdata(pdev, pv);
 
 	return ret;
 }
@@ -466,7 +455,7 @@ static struct platform_driver pkvm_pviommu_driver = {
 
 #if IS_ENABLED(CONFIG_PKVM_PVIOMMU_SELFTEST) && !defined(MODULE)
 /* Mainly test iova_to_phys and not hypervisor interface. */
-int __init __pviommu_selftest(void)
+static int __init __pviommu_selftest(void)
 {
 	struct pviommu_domain domain;
 

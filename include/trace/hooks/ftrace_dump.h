@@ -9,8 +9,6 @@
 
 #include <trace/hooks/vendor_hooks.h>
 
-struct trace_seq;
-
 DECLARE_HOOK(android_vh_ftrace_oops_enter,
 	TP_PROTO(bool *ftrace_check),
 	TP_ARGS(ftrace_check));
@@ -18,10 +16,6 @@ DECLARE_HOOK(android_vh_ftrace_oops_enter,
 DECLARE_HOOK(android_vh_ftrace_oops_exit,
 	TP_PROTO(bool *ftrace_check),
 	TP_ARGS(ftrace_check));
-
-DECLARE_HOOK(android_vh_ftrace_size_check,
-	TP_PROTO(unsigned long size, bool *ftrace_check),
-	TP_ARGS(size, ftrace_check));
 
 DECLARE_HOOK(android_vh_ftrace_format_check,
 	TP_PROTO(bool *ftrace_check),

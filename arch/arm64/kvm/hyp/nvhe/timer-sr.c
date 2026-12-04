@@ -7,6 +7,7 @@
 #include <clocksource/arm_arch_timer.h>
 #include <linux/compiler.h>
 #include <linux/kvm_host.h>
+#include <linux/math64.h>
 
 #include <asm/kvm_hyp.h>
 #include <asm/kvm_mmu.h>
@@ -26,15 +27,16 @@ void __kvm_timer_set_cntvoff(u64 cntvoff)
  */
 void __timer_disable_traps(struct kvm_vcpu *vcpu)
 {
-	u64 val, shift = 0;
+	u64 set, clr, shift = 0;
 
 	if (has_hvhe())
 		shift = 10;
 
 	/* Allow physical timer/counter access for the host */
-	val = read_sysreg(cnthctl_el2);
-	val |= (CNTHCTL_EL1PCTEN | CNTHCTL_EL1PCEN) << shift;
-	write_sysreg(val, cnthctl_el2);
+	set = (CNTHCTL_EL1PCTEN | CNTHCTL_EL1PCEN) << shift;
+	clr = CNTHCTL_EL1TVT | CNTHCTL_EL1TVCT;
+
+	sysreg_clear_set(cnthctl_el2, clr, set);
 }
 
 /*
@@ -62,6 +64,13 @@ void __timer_enable_traps(struct kvm_vcpu *vcpu)
 		set <<= 10;
 	}
 
+	/*
+	 * Trap the virtual counter/timer if we have a broken cntvoff
+	 * implementation.
+	 */
+	if (has_broken_cntvoff())
+		set |= CNTHCTL_EL1TVT | CNTHCTL_EL1TVCT;
+
 	sysreg_clear_set(cnthctl_el2, clr, set);
 }
 
@@ -75,30 +84,20 @@ static u64 pkvm_ticks_get(void)
 int pkvm_timer_init(void)
 {
 	timer_freq = read_sysreg(cntfrq_el0);
+
 	/*
-	 * TODO: The highest privileged level is supposed to initialize this
-	 * register. But on some systems (which?), this information is only
-	 * contained in the device-tree, so we'll need to find it out some other
-	 * way.
+	 * KVM will not initialize if FW didn't set cntfrq_el0, that is already
+	 * part of the boot protocol.
 	 */
 	if (!timer_freq || timer_freq < SEC_TO_US)
 		return -ENODEV;
 	return 0;
 }
 
-#define pkvm_time_us_to_ticks(us) ((u64)(us) * timer_freq / SEC_TO_US)
+#define pkvm_time_ticks_to_us(ticks) mul_u64_u32_div(ticks, SEC_TO_US, timer_freq)
 
-void pkvm_udelay(unsigned long usecs)
+/* Return time in us. */
+u64 pkvm_time_get(void)
 {
-	u64 ticks = pkvm_time_us_to_ticks(usecs);
-	u64 start = pkvm_ticks_get();
-
-	while (true) {
-		u64 cur = pkvm_ticks_get();
-
-		if ((cur - start) >= ticks || cur < start)
-			break;
-		/* TODO wfe */
-		cpu_relax();
-	}
+	return pkvm_time_ticks_to_us(pkvm_ticks_get());
 }

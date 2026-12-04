@@ -28,11 +28,11 @@ typedef int  (*show_pad_smaps_fn)	(struct seq_file *m, void *v);
 #if PAGE_SIZE == SZ_4K
 DEFINE_STATIC_KEY_TRUE(pgsize_migration_enabled);
 
-#define is_pgsize_migration_enabled() 	(static_branch_likely(&pgsize_migration_enabled))
+#define is_pgsize_migration_enabled()	(static_branch_likely(&pgsize_migration_enabled))
 #else /* PAGE_SIZE != SZ_4K */
 DEFINE_STATIC_KEY_FALSE(pgsize_migration_enabled);
 
-#define is_pgsize_migration_enabled() 	(static_branch_unlikely(&pgsize_migration_enabled))
+#define is_pgsize_migration_enabled()	(static_branch_unlikely(&pgsize_migration_enabled))
 #endif /* PAGE_SIZE == SZ_4K */
 
 static ssize_t show_pgsize_migration_enabled(struct kobject *kobj,
@@ -469,7 +469,7 @@ void split_pad_vma(struct vm_area_struct *vma, struct vm_area_struct *new,
 
 	nr_vma2_pages = vma_pages(second);
 
-	if (nr_vma2_pages >= nr_pad_pages) { 			/* Case 1 & 3 */
+	if (nr_vma2_pages >= nr_pad_pages) {			/* Case 1 & 3 */
 		vma_set_pad_pages(first, 0);
 		vma_set_pad_pages(second, nr_pad_pages);
 	} else {						/* Case 2 */

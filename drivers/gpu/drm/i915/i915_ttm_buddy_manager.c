@@ -5,11 +5,11 @@
 
 #include <linux/slab.h>
 
-#include <drm/ttm/ttm_placement.h>
-#include <drm/ttm/ttm_bo.h>
-
 #include <linux/gpu_buddy.h>
 #include <drm/drm_buddy.h>
+#include <drm/drm_print.h>
+#include <drm/ttm/ttm_placement.h>
+#include <drm/ttm/ttm_bo.h>
 
 #include "i915_ttm_buddy_manager.h"
 

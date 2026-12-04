@@ -4,6 +4,7 @@
  */
 
 #include <linux/arm-smccc.h>
+#include <linux/device.h>
 #include <linux/err.h>
 #include <linux/uaccess.h>
 
@@ -135,8 +136,6 @@ static int gzvm_cap_vm_gpa_size(void __user *argp)
 
 int gzvm_arch_check_extension(struct gzvm *gzvm, __u64 cap, void __user *argp)
 {
-	int ret;
-
 	switch (cap) {
 	case GZVM_CAP_PROTECTED_VM: {
 		__u64 success = 1;
@@ -147,14 +146,13 @@ int gzvm_arch_check_extension(struct gzvm *gzvm, __u64 cap, void __user *argp)
 		return 0;
 	}
 	case GZVM_CAP_VM_GPA_SIZE: {
-		ret = gzvm_cap_vm_gpa_size(argp);
-		return ret;
+		return gzvm_cap_vm_gpa_size(argp);
 	}
 	default:
 		break;
 	}
 
-	return -EOPNOTSUPP;
+	return -EINVAL;
 }
 
 /**
@@ -378,7 +376,8 @@ int gzvm_vm_populate_mem_region(struct gzvm *gzvm, int slot_id)
 					     remain_pages, memslot, gzvm);
 
 		if (nr_pages < 0) {
-			pr_err("Failed to fill constituents\n");
+			dev_err(gzvm->gzvm_drv->dev,
+				"Failed to fill constituents\n");
 			ret = -EFAULT;
 			goto err_unlock;
 		}
@@ -390,7 +389,8 @@ int gzvm_vm_populate_mem_region(struct gzvm *gzvm, int slot_id)
 
 		if (gzvm_arch_set_memregion(gzvm->vm_id, buf_size,
 					    virt_to_phys(region))) {
-			pr_err("Failed to register memregion to hypervisor\n");
+			dev_err(gzvm->gzvm_drv->dev,
+				"Failed to register memregion to hypervisor\n");
 			ret = -EFAULT;
 			goto err_unlock;
 		}
@@ -432,23 +432,28 @@ static int gzvm_vm_ioctl_cap_pvm(struct gzvm *gzvm,
 				 void __user *argp)
 {
 	struct arm_smccc_res res = {0};
-	int ret;
 
 	switch (cap->args[0]) {
-	case GZVM_CAP_PVM_SET_PVMFW_GPA:
-		fallthrough;
 	case GZVM_CAP_PVM_SET_PROTECTED_VM:
 		/*
-		 * If the hypervisor doesn't support block-based demand paging, we
-		 * populate memory in advance to improve performance for protected VM.
+		 * If the hypervisor doesn't support block-based demand paging,
+		 * we populate memory in advance to improve performance for
+		 * protected VM.
 		 */
 		if (gzvm->demand_page_gran == PAGE_SIZE)
 			populate_all_mem_regions(gzvm);
-		ret = gzvm_vm_arch_enable_cap(gzvm, cap, &res);
-		return ret;
+		fallthrough;
+		/*
+		 * GZVM_CAP_PVM_SET_PVMFW_GPA is similar to
+		 * GZVM_CAP_PVM_SET_PROTECTED_VM. The key difference is that
+		 * the former does not set the VM as protected. Both cases
+		 * share the same driver behavior, hence they use the same
+		 * function call.
+		 */
+	case GZVM_CAP_PVM_SET_PVMFW_GPA:
+		return gzvm_vm_arch_enable_cap(gzvm, cap, &res);
 	case GZVM_CAP_PVM_GET_PVMFW_SIZE:
-		ret = gzvm_vm_ioctl_get_pvmfw_size(gzvm, cap, argp);
-		return ret;
+		return gzvm_vm_ioctl_get_pvmfw_size(gzvm, cap, argp);
 	default:
 		break;
 	}
@@ -460,17 +465,20 @@ int gzvm_vm_internal_arch_enable_cap(struct gzvm *gzvm,
 				     struct gzvm_enable_cap *cap)
 {
 	struct arm_smccc_res res = {0};
-	int ret;
 
 	switch (cap->cap) {
 	case GZVM_CAP_ENABLE_DEMAND_PAGING:
-		fallthrough;
+		/*
+		 * Both GZVM_CAP_ENABLE_DEMAND_PAGING and
+		 * GZVM_CAP_BLOCK_BASED_DEMAND_PAGING share the same function
+		 * call flow. The key difference is that block-based demand
+		 * paging allows the hypervisor to handle multiple pages in
+		 * a single batch.
+		 */
 	case GZVM_CAP_BLOCK_BASED_DEMAND_PAGING:
-		ret = gzvm_vm_arch_enable_cap(gzvm, cap, &res);
-		return ret;
+		return gzvm_vm_arch_enable_cap(gzvm, cap, &res);
 	case GZVM_CAP_ENABLE_IDLE:
-		ret = gzvm_vm_arch_enable_cap(gzvm, cap, &res);
-		return ret;
+		return gzvm_vm_arch_enable_cap(gzvm, cap, &res);
 	default:
 		break;
 	}
@@ -482,12 +490,9 @@ int gzvm_vm_ioctl_arch_enable_cap(struct gzvm *gzvm,
 				  struct gzvm_enable_cap *cap,
 				  void __user *argp)
 {
-	int ret;
-
 	switch (cap->cap) {
 	case GZVM_CAP_PROTECTED_VM:
-		ret = gzvm_vm_ioctl_cap_pvm(gzvm, cap, argp);
-		return ret;
+		return gzvm_vm_ioctl_cap_pvm(gzvm, cap, argp);
 	default:
 		return -EINVAL;
 	}

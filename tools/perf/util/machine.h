@@ -15,6 +15,7 @@ struct dso;
 struct dso_id;
 struct evsel;
 struct perf_sample;
+struct perf_session;
 struct symbol;
 struct target;
 struct thread;
@@ -50,6 +51,12 @@ struct machine {
 		u64	  text_start;
 		u64	  text_end;
 	} sched, lock, traceiter, trace;
+	/*
+	 * The current parallelism level (number of threads that run on CPUs).
+	 * This value can be less than 1, or larger than the total number
+	 * of CPUs, if events are poorly ordered.
+	 */
+	int		  parallelism;
 	pid_t		  *current_tid;
 	size_t		  current_tid_sz;
 	union { /* Tool specific area */
@@ -142,12 +149,19 @@ int machine__process_event(struct machine *machine, union perf_event *event,
 typedef void (*machine__process_t)(struct machine *machine, void *data);
 
 struct machines {
+	/** @session: back link to owning session if there is one. */
+	struct perf_session *session;
 	struct machine host;
 	struct rb_root_cached guests;
 };
 
-void machines__init(struct machines *machines);
+void machines__init(struct machines *machines, struct perf_session *session);
 void machines__exit(struct machines *machines);
+
+static inline struct perf_session *machines__session(struct machines *machines)
+{
+	return machines->session;
+}
 
 void machines__process_guests(struct machines *machines,
 			      machine__process_t process, void *data);
@@ -266,8 +280,6 @@ int machine__create_kernel_maps(struct machine *machine);
 int machines__create_kernel_maps(struct machines *machines, pid_t pid);
 int machines__create_guest_kernel_maps(struct machines *machines);
 void machines__destroy_kernel_maps(struct machines *machines);
-
-size_t machine__fprintf_vmlinux_path(struct machine *machine, FILE *fp);
 
 typedef int (*machine__dso_t)(struct dso *dso, struct machine *machine, void *priv);
 

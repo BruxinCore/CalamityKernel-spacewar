@@ -210,7 +210,7 @@ static void idletimer_tg_work(struct work_struct *work)
 
 static void idletimer_tg_expired(struct timer_list *t)
 {
-	struct idletimer_tg *timer = from_timer(timer, t, timer);
+	struct idletimer_tg *timer = timer_container_of(timer, t, timer);
 
 	pr_debug("timer %s expired\n", timer->attr.attr.name);
 
@@ -257,7 +257,7 @@ static int idletimer_resume(struct notifier_block *notifier,
 				mod_timer_pending(&timer->timer,
 						  (timer->timer.expires - time_diff));
 			} else {
-				del_timer(&timer->timer);
+				timer_delete(&timer->timer);
 				timer->timer.expires = 0;
 				timer->active = false;
 				timer->work_pending = true;
@@ -272,14 +272,12 @@ static int idletimer_resume(struct notifier_block *notifier,
 	return NOTIFY_DONE;
 }
 
-static enum alarmtimer_restart idletimer_tg_alarmproc(struct alarm *alarm,
-							  ktime_t now)
+static void idletimer_tg_alarmproc(struct alarm *alarm, ktime_t now)
 {
 	struct idletimer_tg *timer = alarm->data;
 
 	pr_debug("alarm %s expired\n", timer->attr.attr.name);
 	schedule_work(&timer->work);
-	return ALARMTIMER_NORESTART;
 }
 
 static int idletimer_check_sysfs_name(const char *name, unsigned int size)
@@ -352,7 +350,7 @@ static int idletimer_tg_create(struct idletimer_tg_info *info)
 
 	timer_setup(&info->timer->timer, idletimer_tg_expired, 0);
 	mod_timer(&info->timer->timer,
-		  msecs_to_jiffies(info->timeout * 1000) + jiffies);
+		  secs_to_jiffies(info->timeout) + jiffies);
 
 	return 0;
 
@@ -429,7 +427,7 @@ static int idletimer_tg_create_v1(struct idletimer_tg_info_v1 *info)
 	} else {
 		timer_setup(&info->timer->timer, idletimer_tg_expired, 0);
 		mod_timer(&info->timer->timer,
-			  msecs_to_jiffies(info->timeout * 1000) + jiffies);
+				secs_to_jiffies(info->timeout) + jiffies);
 	}
 
 	return 0;
@@ -459,8 +457,11 @@ static void reset_timer(struct idletimer_tg * const info_timer,
 
 		/* Stores the uid resposible for waking up the radio */
 		if (skb && (skb->sk)) {
-			info_timer->uid = from_kuid_munged(current_user_ns(),
-							   sock_i_uid(skb_to_full_sk(skb)));
+			struct sock *full_sk = skb_to_full_sk(skb);
+
+			if (full_sk)
+				info_timer->uid = from_kuid_munged(current_user_ns(),
+								   sk_uid(full_sk));
 		}
 
 		/* checks if there is a pending inactive notification*/
@@ -473,7 +474,7 @@ static void reset_timer(struct idletimer_tg * const info_timer,
 	}
 
 	info_timer->last_modified_timer = ktime_to_timespec64(ktime_get_boottime());
-	mod_timer(&info_timer->timer, msecs_to_jiffies(info_timeout * 1000) + now);
+	mod_timer(&info_timer->timer, secs_to_jiffies(info_timeout) + now);
 	spin_unlock_bh(&timestamp_lock);
 }
 
@@ -677,12 +678,7 @@ static void idletimer_tg_destroy(const struct xt_tgdtor_param *par)
 	list_del(&info->timer->entry);
 	mutex_unlock(&list_mutex);
 
-	/*
-	 * Unregister PM notifier first to stop idletimer_resume() from
-	 * accessing timer structure during concurrent suspend/resume.
-	 */
 	unregister_pm_notifier(&info->timer->pm_nb);
-
 	timer_shutdown_sync(&info->timer->timer);
 	cancel_work_sync(&info->timer->work);
 	sysfs_remove_file(idletimer_tg_kobj, &info->timer->attr.attr);
@@ -710,13 +706,7 @@ static void idletimer_tg_destroy_v1(const struct xt_tgdtor_param *par)
 	list_del(&info->timer->entry);
 	mutex_unlock(&list_mutex);
 
-	/*
-	 * Unregister PM notifier first to prevent idletimer_resume()
-	 * from scheduling work or modifying the timer after teardown
-	 * begins — fixes use-after-free in __queue_work().
-	 */
 	unregister_pm_notifier(&info->timer->pm_nb);
-
 	if (info->timer->timer_type & XT_IDLETIMER_ALARM) {
 		alarm_cancel(&info->timer->alarm);
 	} else {
@@ -731,28 +721,49 @@ static void idletimer_tg_destroy_v1(const struct xt_tgdtor_param *par)
 
 static struct xt_target idletimer_tg[] __read_mostly = {
 	{
-	.name		= "IDLETIMER",
-	.family		= NFPROTO_UNSPEC,
-	.target		= idletimer_tg_target,
-	.targetsize     = sizeof(struct idletimer_tg_info),
-	.usersize	= offsetof(struct idletimer_tg_info, timer),
-	.checkentry	= idletimer_tg_checkentry,
-	.destroy        = idletimer_tg_destroy,
-	.me		= THIS_MODULE,
+		.name		= "IDLETIMER",
+		.family		= NFPROTO_IPV4,
+		.target		= idletimer_tg_target,
+		.targetsize     = sizeof(struct idletimer_tg_info),
+		.usersize	= offsetof(struct idletimer_tg_info, timer),
+		.checkentry	= idletimer_tg_checkentry,
+		.destroy        = idletimer_tg_destroy,
+		.me		= THIS_MODULE,
 	},
 	{
-	.name		= "IDLETIMER",
-	.family		= NFPROTO_UNSPEC,
-	.revision	= 1,
-	.target		= idletimer_tg_target_v1,
-	.targetsize     = sizeof(struct idletimer_tg_info_v1),
-	.usersize	= offsetof(struct idletimer_tg_info_v1, timer),
-	.checkentry	= idletimer_tg_checkentry_v1,
-	.destroy        = idletimer_tg_destroy_v1,
-	.me		= THIS_MODULE,
+		.name		= "IDLETIMER",
+		.family		= NFPROTO_IPV4,
+		.revision	= 1,
+		.target		= idletimer_tg_target_v1,
+		.targetsize     = sizeof(struct idletimer_tg_info_v1),
+		.usersize	= offsetof(struct idletimer_tg_info_v1, timer),
+		.checkentry	= idletimer_tg_checkentry_v1,
+		.destroy        = idletimer_tg_destroy_v1,
+		.me		= THIS_MODULE,
 	},
-
-
+#if IS_ENABLED(CONFIG_IP6_NF_IPTABLES)
+	{
+		.name		= "IDLETIMER",
+		.family		= NFPROTO_IPV6,
+		.target		= idletimer_tg_target,
+		.targetsize     = sizeof(struct idletimer_tg_info),
+		.usersize	= offsetof(struct idletimer_tg_info, timer),
+		.checkentry	= idletimer_tg_checkentry,
+		.destroy        = idletimer_tg_destroy,
+		.me		= THIS_MODULE,
+	},
+	{
+		.name		= "IDLETIMER",
+		.family		= NFPROTO_IPV6,
+		.revision	= 1,
+		.target		= idletimer_tg_target_v1,
+		.targetsize     = sizeof(struct idletimer_tg_info_v1),
+		.usersize	= offsetof(struct idletimer_tg_info_v1, timer),
+		.checkentry	= idletimer_tg_checkentry_v1,
+		.destroy        = idletimer_tg_destroy_v1,
+		.me		= THIS_MODULE,
+	},
+#endif
 };
 
 static struct class *idletimer_tg_class;

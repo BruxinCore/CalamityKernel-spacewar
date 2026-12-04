@@ -102,7 +102,7 @@ impl ShrinkerBuilder {
         let private_data_ptr = <T::Ptr as ForeignOwnable>::into_foreign(private_data);
 
         // SAFETY: We own the private data, so we can assign to it.
-        unsafe { (*ptr).private_data = private_data_ptr.cast_mut() };
+        unsafe { (*ptr).private_data = private_data_ptr };
         // SAFETY: The shrinker is not yet registered, so we can update this field.
         unsafe { (*ptr).count_objects = Some(rust_count_objects::<T>) };
         // SAFETY: The shrinker is not yet registered, so we can update this field.

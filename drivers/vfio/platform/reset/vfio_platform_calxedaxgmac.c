@@ -8,12 +8,12 @@
  *              www.linaro.org
  */
 
-#include <linux/err.h>
 #include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/init.h>
 #include <linux/io.h>
-#include <linux/vfio_platform.h>
+
+#include "../vfio_platform_private.h"
 
 #define DRIVER_VERSION  "0.1"
 #define DRIVER_AUTHOR   "Eric Auger <eric.auger@linaro.org>"
@@ -46,19 +46,24 @@ static inline void xgmac_mac_disable(void __iomem *ioaddr)
 	writel(value, ioaddr + XGMAC_CONTROL);
 }
 
-static int vfio_platform_calxedaxgmac_reset(struct device *dev)
+static int vfio_platform_calxedaxgmac_reset(struct vfio_platform_device *vdev)
 {
-	void __iomem *ioaddr;
+	struct vfio_platform_region *reg = &vdev->regions[0];
 
-	ioaddr = vfio_platform_region_ioaddr(dev, 0, NULL);
-	if (IS_ERR(ioaddr))
-		return PTR_ERR(ioaddr);
+	dev_err_once(vdev->device, "DEPRECATION: VFIO Calxeda xgmac platform reset is deprecated and will be removed in a future kernel release\n");
+
+	if (!reg->ioaddr) {
+		reg->ioaddr =
+			ioremap(reg->addr, reg->size);
+		if (!reg->ioaddr)
+			return -ENOMEM;
+	}
 
 	/* disable IRQ */
-	writel(0, ioaddr + XGMAC_DMA_INTR_ENA);
+	writel(0, reg->ioaddr + XGMAC_DMA_INTR_ENA);
 
 	/* Disable the MAC core */
-	xgmac_mac_disable(ioaddr);
+	xgmac_mac_disable(reg->ioaddr);
 
 	return 0;
 }

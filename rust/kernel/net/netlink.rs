@@ -13,7 +13,8 @@ use crate::{
     error::to_result,
     ffi::{c_int, c_void},
     prelude::*,
-    types::{AsBytes, Opaque},
+    transmute::AsBytes,
+    types::Opaque,
     ThisModule,
 };
 

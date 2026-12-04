@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 
 #include <linux/err.h>
-#include <linux/export.h>
 
 __rust_helper __force void *rust_helper_ERR_PTR(long err)
 {

@@ -9,9 +9,9 @@
 #include <linux/mm.h>
 #include <linux/platform_device.h>
 #include <linux/slab.h>
-#include <linux/soc/mediatek/gzvm_drv.h>
+
 #include <trace/events/geniezone.h>
-#include <trace/hooks/gzvm.h>
+#include <linux/soc/mediatek/gzvm_drv.h>
 
 /* maximum size needed for holding an integer */
 #define ITOA_MAX_LEN 12
@@ -45,13 +45,14 @@ static enum hrtimer_restart gzvm_vtimer_expire(struct hrtimer *hrt)
 static void gzvm_vtimer_init(struct gzvm_vcpu *vcpu)
 {
 	/* gzvm_vtimer init based on hrtimer */
-	hrtimer_init(&vcpu->gzvm_vtimer, CLOCK_MONOTONIC, HRTIMER_MODE_ABS_HARD);
-	vcpu->gzvm_vtimer.function = gzvm_vtimer_expire;
+	hrtimer_setup(&vcpu->gzvm_vtimer, gzvm_vtimer_expire, CLOCK_MONOTONIC,
+		      HRTIMER_MODE_ABS_HARD);
 }
 
 void gzvm_vtimer_set(struct gzvm_vcpu *vcpu, u64 ns)
 {
-	hrtimer_start(&vcpu->gzvm_vtimer, ktime_add_ns(ktime_get(), ns), HRTIMER_MODE_ABS_HARD);
+	hrtimer_start(&vcpu->gzvm_vtimer, ktime_add_ns(ktime_get(), ns),
+		      HRTIMER_MODE_ABS_HARD);
 }
 
 void gzvm_vtimer_release(struct gzvm_vcpu *vcpu)
@@ -170,18 +171,13 @@ static long gzvm_vcpu_run(struct gzvm_vcpu *vcpu, void __user *argp)
 				need_userspace = true;
 			break;
 		case GZVM_EXIT_DEBUG:
-			fallthrough;
 		case GZVM_EXIT_FAIL_ENTRY:
-			fallthrough;
 		case GZVM_EXIT_INTERNAL_ERROR:
-			fallthrough;
 		case GZVM_EXIT_SYSTEM_EVENT:
-			fallthrough;
 		case GZVM_EXIT_SHUTDOWN:
 			need_userspace = true;
 			break;
 		case GZVM_EXIT_IRQ:
-			fallthrough;
 		case GZVM_EXIT_GZ:
 			break;
 		case GZVM_EXIT_IDLE:
@@ -191,18 +187,17 @@ static long gzvm_vcpu_run(struct gzvm_vcpu *vcpu, void __user *argp)
 			gzvm_handle_guest_ipi(vcpu);
 			break;
 		case GZVM_EXIT_UNKNOWN:
-			fallthrough;
 		default:
-			pr_err("vcpu unknown exit\n");
+			dev_err(vcpu->gzvm->gzvm_drv->dev,
+				"vcpu unknown exit\n");
 			need_userspace = true;
 		}
-		trace_android_vh_gzvm_vcpu_exit_reason(vcpu, &need_userspace);
 	}
 
 	if (copy_to_user(argp, vcpu->run, sizeof(struct gzvm_vcpu_run)))
 		return -EFAULT;
 	if (signal_pending(current)) {
-		// invoke hvc to inform gz to map memory
+		/* invoke hvc to inform gz to map memory */
 		gzvm_arch_inform_exit(vcpu->gzvm->vm_id);
 		return -ERESTARTSYS;
 	}

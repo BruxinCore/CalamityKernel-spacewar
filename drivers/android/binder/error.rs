@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0
 
-// Copyright (C) 2024 Google LLC.
+// Copyright (C) 2025 Google LLC.
 
-use core::{fmt, panic::Location};
+use core::panic::Location;
+use kernel::fmt;
 use kernel::prelude::*;
 
 use crate::defs::*;
@@ -13,6 +14,10 @@ pub(crate) type BinderResult<T = ()> = core::result::Result<T, BinderError>;
 #[derive(Copy, Clone)]
 #[repr(transparent)]
 pub(crate) struct ErrorLocation(&'static Location<'static>);
+
+// SAFETY: `ErrorLocation` is `repr(transparent)` over a shared reference, which is part of the
+// option layout optimization guarantee, so all zeroes is a valid representation for `None`.
+unsafe impl pin_init::ZeroableOption for ErrorLocation {}
 
 impl ErrorLocation {
     #[track_caller]

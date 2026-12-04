@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * Copyright (C) 2024 Google, Inc.
+ * Copyright (C) 2025 Google, Inc.
  */
 
 #undef TRACE_SYSTEM
@@ -164,10 +164,14 @@ TRACE_EVENT(binder_transaction_node_send,
 		__field(int, translated_handle)
 	),
 	TP_fast_assign(
-		int orig_is_handle = original->hdr.type == BINDER_TYPE_HANDLE || original->hdr.type == BINDER_TYPE_WEAK_HANDLE;
-		int orig_is_strong = original->hdr.type == BINDER_TYPE_HANDLE || original->hdr.type == BINDER_TYPE_BINDER;
-		int tran_is_handle = translated->hdr.type == BINDER_TYPE_HANDLE || translated->hdr.type == BINDER_TYPE_WEAK_HANDLE;
-		int tran_is_strong = translated->hdr.type == BINDER_TYPE_HANDLE || translated->hdr.type == BINDER_TYPE_BINDER;
+		int orig_is_handle = original->hdr.type == BINDER_TYPE_HANDLE
+			|| original->hdr.type == BINDER_TYPE_WEAK_HANDLE;
+		int orig_is_strong = original->hdr.type == BINDER_TYPE_HANDLE
+			|| original->hdr.type == BINDER_TYPE_BINDER;
+		int tran_is_handle = translated->hdr.type == BINDER_TYPE_HANDLE
+			|| translated->hdr.type == BINDER_TYPE_WEAK_HANDLE;
+		int tran_is_strong = translated->hdr.type == BINDER_TYPE_HANDLE
+			|| translated->hdr.type == BINDER_TYPE_BINDER;
 
 		__entry->debug_id = t_debug_id;
 		__entry->node_debug_id = rust_binder_node_debug_id(node);

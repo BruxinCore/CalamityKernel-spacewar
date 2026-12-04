@@ -17,8 +17,6 @@ struct binder_proc;
 struct binder_work;
 struct binder_buffer;
 struct binder_transaction_data;
-struct binder_transaction_log;
-
 DECLARE_HOOK(android_vh_binder_transaction_init,
 	TP_PROTO(struct binder_transaction *t),
 	TP_ARGS(t));
@@ -26,8 +24,8 @@ DECLARE_HOOK(android_vh_binder_set_priority,
 	TP_PROTO(struct binder_transaction *t, struct task_struct *task),
 	TP_ARGS(t, task));
 DECLARE_HOOK(android_vh_binder_restore_priority,
-	TP_PROTO(struct binder_transaction *t, struct task_struct *task),
-	TP_ARGS(t, task));
+	TP_PROTO(struct binder_transaction *t),
+	TP_ARGS(t));
 DECLARE_HOOK(android_vh_binder_alloc_new_buf_locked,
 	TP_PROTO(size_t size, size_t *free_async_space, int is_async, bool *should_fail),
 	TP_ARGS(size, free_async_space, is_async, should_fail));
@@ -114,41 +112,21 @@ DECLARE_HOOK(android_vh_binder_thread_read,
 	TP_PROTO(struct list_head **list, struct binder_proc *proc,
 		struct binder_thread *thread),
 	TP_ARGS(list, proc, thread));
-DECLARE_HOOK(android_vh_binder_transaction_record,
-	TP_PROTO(struct binder_transaction_data *tr,
-		struct binder_transaction *t,
-		struct binder_transaction *in_reply_to),
-	TP_ARGS(tr, t, in_reply_to));
-DECLARE_HOOK(android_vh_binder_data_preset,
-	TP_PROTO(struct hlist_head *binder_procs,
-		struct mutex *binder_procs_lock,
-		struct binder_transaction_log *binder_transaction_log,
-		struct binder_transaction_log *binder_transaction_log_failed,
-		size_t size),
-	TP_ARGS(binder_procs,
-		binder_procs_lock, binder_transaction_log,
-		binder_transaction_log_failed, size));
-DECLARE_RESTRICTED_HOOK(android_rvh_init_binder_logs,
-	TP_PROTO(struct super_block *sb),
-	TP_ARGS(sb), 1);
 DECLARE_HOOK(android_vh_binder_new_ref,
 	TP_PROTO(struct binder_proc *proc, uint32_t ref_desc, int node_debug_id),
 	TP_ARGS(proc, ref_desc, node_debug_id));
 DECLARE_HOOK(android_vh_binder_del_ref,
 	TP_PROTO(struct binder_proc *proc, uint32_t ref_desc),
 	TP_ARGS(proc, ref_desc));
-DECLARE_HOOK(android_vh_binder_looper_state_registered,
-	TP_PROTO(struct binder_thread *thread, struct binder_proc *proc),
-	TP_ARGS(thread, proc));
-DECLARE_HOOK(android_vh_binder_thread_release,
-	TP_PROTO(struct binder_proc *proc, struct binder_thread *thread),
-	TP_ARGS(proc, thread));
-DECLARE_HOOK(android_vh_binder_read_done,
-	TP_PROTO(struct binder_proc *proc, struct binder_thread *thread),
-	TP_ARGS(proc, thread));
+DECLARE_HOOK(android_vh_binder_skip_set_priority,
+	TP_PROTO(struct binder_thread *thread, bool *skip),
+	TP_ARGS(thread, skip));
 DECLARE_HOOK(android_vh_binder_transaction_priority,
 	TP_PROTO(struct binder_thread *thread, struct binder_transaction *t),
 	TP_ARGS(thread, t));
+DECLARE_HOOK(android_vh_binder_before_restore_priority,
+	TP_PROTO(struct binder_transaction *t),
+	TP_ARGS(t));
 #endif /* _TRACE_HOOK_BINDER_H */
 /* This part must be outside protection */
 #include <trace/define_trace.h>

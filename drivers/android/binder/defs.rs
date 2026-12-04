@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0
 
-// Copyright (C) 2024 Google LLC.
+// Copyright (C) 2025 Google LLC.
 
 use core::mem::MaybeUninit;
 use core::ops::{Deref, DerefMut};
 use kernel::{
-    types::{AsBytes, FromBytes},
+    transmute::{AsBytes, FromBytes},
     uapi::{self, *},
 };
 
@@ -102,6 +102,7 @@ macro_rules! decl_wrapper {
 
         // SAFETY: This macro is only used with types where this is ok.
         unsafe impl FromBytes for $newname {}
+        // SAFETY: This macro is only used with types where this is ok.
         unsafe impl AsBytes for $newname {}
 
         impl Deref for $newname {

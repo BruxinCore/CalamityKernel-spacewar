@@ -3,7 +3,7 @@
  *
  * Rust Binder tracepoints.
  *
- * Copyright 2024 Google LLC
+ * Copyright 2025 Google LLC
  */
 
 #include "rust_binder.h"

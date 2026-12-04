@@ -52,45 +52,6 @@ static unsigned short __swap_cgroup_id_xchg(struct swap_cgroup *map,
 }
 
 /**
- * swap_cgroup_cmpxchg - cmpxchg mem_cgroup's id for this swp_entry.
- * @ent: swap entry to be cmpxchged
- * @old: old id
- * @new: new id
- *
- * Returns old id at success, 0 at failure.
- * (There is no mem_cgroup using 0 as its id)
- */
-unsigned short swap_cgroup_cmpxchg(swp_entry_t ent,
-					unsigned short old, unsigned short new)
-{
-	struct swap_cgroup *sc;
-	struct swap_cgroup *map;
-	unsigned short retval = 0;
-	pgoff_t offset;
-	unsigned int new_ids, old_ids;
-	unsigned int shift;
-	bool ret;
-
-	map = swap_cgroup_ctrl[swp_type(ent)].map;
-	offset = swp_offset(ent);
-	sc = &map[offset / ID_PER_SC];
-	old_ids = atomic_read(&sc->ids);
-	shift = (offset % ID_PER_SC) * ID_SHIFT;
-
-	while (((old_ids >> shift) & ID_MASK) == old) {
-		new_ids = (old_ids & ~(ID_MASK << shift));
-		new_ids |= ((unsigned int)new) << shift;
-		ret = atomic_try_cmpxchg(&sc->ids, &old_ids, new_ids);
-		if (ret) {
-			retval = old;
-			break;
-		}
-	}
-
-	return retval;
-}
-
-/**
  * swap_cgroup_record - record mem_cgroup for a set of swap entries.
  * These entries must belong to one single folio, and that folio
  * must be being charged for swap space (swap out), and these

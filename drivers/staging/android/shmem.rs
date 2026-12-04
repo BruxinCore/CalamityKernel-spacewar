@@ -9,7 +9,7 @@ use kernel::{
     error::{from_err_ptr, to_result, Result},
     ffi::{c_int, c_ulong},
     fs::file::{File, LocalFile, Offset},
-    miscdevice::IovIter,
+    iov::IovIterDest,
     mm::virt::{vm_flags_t, VmaNew},
     prelude::*,
     str::CStr,
@@ -97,7 +97,11 @@ impl ShmemFile {
         }
     }
 
-    pub(crate) fn vfs_iter_read(&self, iov: &mut IovIter, pos: &mut Offset) -> Result<Offset> {
+    pub(crate) fn vfs_iter_read(
+        &self,
+        iov: &mut IovIterDest<'_>,
+        pos: &mut Offset,
+    ) -> Result<Offset> {
         // SAFETY: Just an FFI call. The file and iov is valid.
         let ret = unsafe { bindings::vfs_iter_read(self.inner.as_ptr(), iov.as_raw(), pos, 0) };
 
@@ -252,7 +256,7 @@ impl DentryNameSnapshot {
             snapshot <- Opaque::ffi_init(move |ptr| {
                 let file_ptr = file.as_ptr();
                 // SAFETY: It's safe to access a file's dentry.
-                let dentry = unsafe { (*file_ptr).f_path.dentry };
+                let dentry = unsafe { (*file_ptr).__bindgen_anon_1.f_path.dentry };
                 // SAFETY: ptr is valid for writing. dentry is valid by safety requirements.
                 unsafe { bindings::take_dentry_name_snapshot(ptr, dentry) };
             }),

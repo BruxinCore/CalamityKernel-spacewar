@@ -14,7 +14,6 @@
 #include <linux/completion.h>
 #include <linux/wait.h>
 #include <linux/zstd.h>
-#include <crypto/hash.h>
 #include <linux/rwsem.h>
 
 #include <uapi/linux/incrementalfs.h>
@@ -277,18 +276,6 @@ struct data_file_segment {
 	/* Protected by mount_info.pending_reads_mutex */
 	struct list_head reads_list_head;
 };
-
-/*
- * Extra info associated with a file. Just a few bytes set by a user.
- */
-struct file_attr {
-	loff_t fa_value_offset;
-
-	size_t fa_value_size;
-
-	u32 fa_crc;
-};
-
 
 struct data_file {
 	struct backing_file_context *df_backing_file_context;

@@ -760,7 +760,10 @@ static int vmci_transport_recv_stream_cb(void *data, struct vmci_datagram *dg)
 
 	if (!sock_owned_by_user(sk)) {
 		if (sk->sk_state != TCP_LISTEN &&
-		    !vsock_check_source(vsk, &vmci_transport, &src)) {
+		    (vsk->transport != &vmci_transport ||
+		     src.svm_port != vsk->remote_addr.svm_port ||
+		     (src.svm_cid != vsk->remote_addr.svm_cid &&
+		      vmci_transport.get_local_cid() != VMADDR_CID_LOCAL))) {
 			drop_pkt = true;
 			err = VMCI_ERROR_NO_ACCESS;
 		} else {
@@ -917,7 +920,10 @@ static void vmci_transport_recv_pkt_work(struct work_struct *work)
 	lock_sock(sk);
 	vsock_addr_init(&src, pkt->dg.src.context, pkt->src_port);
 	if (sk->sk_state != TCP_LISTEN &&
-	    !vsock_check_source(vsock_sk(sk), &vmci_transport, &src)) {
+	    (vsock_sk(sk)->transport != &vmci_transport ||
+	     src.svm_port != vsock_sk(sk)->remote_addr.svm_port ||
+	     (src.svm_cid != vsock_sk(sk)->remote_addr.svm_cid &&
+	      vmci_transport.get_local_cid() != VMADDR_CID_LOCAL))) {
 		vmci_transport_reply_reset(pkt);
 		goto out;
 	}

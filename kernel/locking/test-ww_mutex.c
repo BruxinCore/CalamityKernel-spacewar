@@ -62,7 +62,8 @@ static int __test_mutex(unsigned int flags)
 	int ret;
 
 	ww_mutex_init(&mtx.mutex, &ww_class);
-	ww_acquire_init(&ctx, &ww_class);
+	if (flags & TEST_MTX_CTX)
+		ww_acquire_init(&ctx, &ww_class);
 
 	INIT_WORK_ONSTACK(&mtx.work, test_mutex_work);
 	init_completion(&mtx.ready);
@@ -90,7 +91,8 @@ static int __test_mutex(unsigned int flags)
 		ret = wait_for_completion_timeout(&mtx.done, TIMEOUT);
 	}
 	ww_mutex_unlock(&mtx.mutex);
-	ww_acquire_fini(&ctx);
+	if (flags & TEST_MTX_CTX)
+		ww_acquire_fini(&ctx);
 
 	if (ret) {
 		pr_err("%s(flags=%x): mutual exclusion failure\n",
@@ -633,14 +635,18 @@ static int stress(int nlocks, int nthreads, unsigned int flags)
 	return 0;
 }
 
-static DEFINE_MUTEX(run_lock);
-
-static int run_tests(void)
+static int __init test_ww_mutex_init(void)
 {
 	int ncpus = num_online_cpus();
 	int ret, i;
 
 	printk(KERN_INFO "Beginning ww mutex selftests\n");
+
+	prandom_seed_state(&rng, get_random_u64());
+
+	wq = alloc_workqueue("test-ww_mutex", WQ_UNBOUND, 0);
+	if (!wq)
+		return -ENOMEM;
 
 	ret = test_mutex();
 	if (ret)
@@ -672,7 +678,7 @@ static int run_tests(void)
 	if (ret)
 		return ret;
 
-	ret = stress(2047, hweight32(STRESS_ALL)*ncpus, STRESS_ALL);
+	ret = stress(2046, hweight32(STRESS_ALL)*ncpus, STRESS_ALL);
 	if (ret)
 		return ret;
 
@@ -680,68 +686,8 @@ static int run_tests(void)
 	return 0;
 }
 
-static ssize_t run_tests_store(struct kobject *kobj, struct kobj_attribute *attr,
-			       const char *buf, size_t count)
-{
-	if (!mutex_trylock(&run_lock)) {
-		pr_err("Test already running\n");
-		return count;
-	}
-
-	run_tests();
-	mutex_unlock(&run_lock);
-
-	return count;
-}
-
-static struct kobj_attribute run_tests_attribute =
-	__ATTR(run_tests, 0664, NULL, run_tests_store);
-
-static struct attribute *attrs[] = {
-	&run_tests_attribute.attr,
-	NULL,   /* need to NULL terminate the list of attributes */
-};
-
-static struct attribute_group attr_group = {
-	.attrs = attrs,
-};
-
-static struct kobject *test_ww_mutex_kobj;
-
-static int __init test_ww_mutex_init(void)
-{
-	int ret;
-
-	prandom_seed_state(&rng, get_random_u64());
-
-	wq = alloc_workqueue("test-ww_mutex", WQ_UNBOUND, 0);
-	if (!wq)
-		return -ENOMEM;
-
-	test_ww_mutex_kobj = kobject_create_and_add("test_ww_mutex", kernel_kobj);
-	if (!test_ww_mutex_kobj) {
-		destroy_workqueue(wq);
-		return -ENOMEM;
-	}
-
-	/* Create the files associated with this kobject */
-	ret = sysfs_create_group(test_ww_mutex_kobj, &attr_group);
-	if (ret) {
-		kobject_put(test_ww_mutex_kobj);
-		destroy_workqueue(wq);
-		return ret;
-	}
-
-	mutex_lock(&run_lock);
-	ret = run_tests();
-	mutex_unlock(&run_lock);
-
-	return ret;
-}
-
 static void __exit test_ww_mutex_exit(void)
 {
-	kobject_put(test_ww_mutex_kobj);
 	destroy_workqueue(wq);
 }
 

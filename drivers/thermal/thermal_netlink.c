@@ -549,7 +549,7 @@ static int thermal_genl_cmd_tz_get_trip(struct param *p)
 	if (!start_trip)
 		return -EMSGSIZE;
 
-	mutex_lock(&tz->lock);
+	guard(thermal_zone)(tz);
 
 	for_each_trip_desc(tz, td) {
 		const struct thermal_trip *trip = &td->trip;
@@ -559,19 +559,12 @@ static int thermal_genl_cmd_tz_get_trip(struct param *p)
 		    nla_put_u32(msg, THERMAL_GENL_ATTR_TZ_TRIP_TYPE, trip->type) ||
 		    nla_put_u32(msg, THERMAL_GENL_ATTR_TZ_TRIP_TEMP, trip->temperature) ||
 		    nla_put_u32(msg, THERMAL_GENL_ATTR_TZ_TRIP_HYST, trip->hysteresis))
-			goto out_cancel_nest;
+			return -EMSGSIZE;
 	}
-
-	mutex_unlock(&tz->lock);
 
 	nla_nest_end(msg, start_trip);
 
 	return 0;
-
-out_cancel_nest:
-	mutex_unlock(&tz->lock);
-
-	return -EMSGSIZE;
 }
 
 static int thermal_genl_cmd_tz_get_temp(struct param *p)
@@ -602,7 +595,7 @@ static int thermal_genl_cmd_tz_get_temp(struct param *p)
 static int thermal_genl_cmd_tz_get_gov(struct param *p)
 {
 	struct sk_buff *msg = p->msg;
-	int id, ret = 0;
+	int id;
 
 	if (!p->attrs[THERMAL_GENL_ATTR_TZ_ID])
 		return -EINVAL;
@@ -613,16 +606,14 @@ static int thermal_genl_cmd_tz_get_gov(struct param *p)
 	if (!tz)
 		return -EINVAL;
 
-	mutex_lock(&tz->lock);
+	guard(thermal_zone)(tz);
 
 	if (nla_put_u32(msg, THERMAL_GENL_ATTR_TZ_ID, id) ||
 	    nla_put_string(msg, THERMAL_GENL_ATTR_TZ_GOV_NAME,
 			   tz->governor->name))
-		ret = -EMSGSIZE;
+		return -EMSGSIZE;
 
-	mutex_unlock(&tz->lock);
-
-	return ret;
+	return 0;
 }
 
 static int __thermal_genl_cmd_cdev_get(struct thermal_cooling_device *cdev,
@@ -692,10 +683,7 @@ static int thermal_genl_cmd_threshold_get(struct param *p)
 	if (!start_trip)
 		return -EMSGSIZE;
 
-	mutex_lock(&tz->lock);
 	ret = thermal_thresholds_for_each(tz, __thermal_genl_cmd_threshold_get, msg);
-	mutex_unlock(&tz->lock);
-
 	if (ret)
 		return -EMSGSIZE;
 
@@ -706,7 +694,7 @@ static int thermal_genl_cmd_threshold_get(struct param *p)
 
 static int thermal_genl_cmd_threshold_add(struct param *p)
 {
-	int id, temp, direction, ret = 0;
+	int id, temp, direction;
 
 	if (!capable(CAP_SYS_ADMIN))
 		return -EPERM;
@@ -724,16 +712,14 @@ static int thermal_genl_cmd_threshold_add(struct param *p)
 	if (!tz)
 		return -EINVAL;
 
-	mutex_lock(&tz->lock);
-	ret = thermal_thresholds_add(tz, temp, direction);
-	mutex_unlock(&tz->lock);
+	guard(thermal_zone)(tz);
 
-	return ret;
+	return thermal_thresholds_add(tz, temp, direction);
 }
 
 static int thermal_genl_cmd_threshold_delete(struct param *p)
 {
-	int id, temp, direction, ret = 0;
+	int id, temp, direction;
 
 	if (!capable(CAP_SYS_ADMIN))
 		return -EPERM;
@@ -751,11 +737,9 @@ static int thermal_genl_cmd_threshold_delete(struct param *p)
 	if (!tz)
 		return -EINVAL;
 
-	mutex_lock(&tz->lock);
-	ret = thermal_thresholds_delete(tz, temp, direction);
-	mutex_unlock(&tz->lock);
+	guard(thermal_zone)(tz);
 
-	return ret;
+	return thermal_thresholds_delete(tz, temp, direction);
 }
 
 static int thermal_genl_cmd_threshold_flush(struct param *p)
@@ -774,9 +758,9 @@ static int thermal_genl_cmd_threshold_flush(struct param *p)
 	if (!tz)
 		return -EINVAL;
 
-	mutex_lock(&tz->lock);
+	guard(thermal_zone)(tz);
+
 	thermal_thresholds_flush(tz);
-	mutex_unlock(&tz->lock);
 
 	return 0;
 }

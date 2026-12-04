@@ -13,9 +13,6 @@
 #include <linux/oom.h>
 #include <linux/kthread.h>
 
-#undef CREATE_TRACE_POINT
-#include <trace/hooks/cgroup.h>
-
 /* total number of freezing conditions in effect */
 DEFINE_STATIC_KEY_FALSE(freezer_active);
 EXPORT_SYMBOL(freezer_active);
@@ -83,7 +80,6 @@ bool __refrigerator(bool check_kthr_stop)
 
 		spin_lock_irq(&freezer_lock);
 		freeze = freezing(current) && !(check_kthr_stop && kthread_should_stop());
-		trace_android_rvh_refrigerator(pm_nosig_freezing);
 		spin_unlock_irq(&freezer_lock);
 
 		if (!freeze)

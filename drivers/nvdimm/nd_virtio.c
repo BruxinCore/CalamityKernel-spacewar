@@ -77,7 +77,7 @@ static int virtio_pmem_flush(struct nd_region *nd_region)
 		return -EIO;
 	}
 
-	req_data = kmalloc_obj(*req_data);
+	req_data = kmalloc(sizeof(*req_data), GFP_KERNEL);
 	if (!req_data)
 		return -ENOMEM;
 
@@ -154,7 +154,11 @@ static void virtio_pmem_flush_work(struct work_struct *work)
 	if (err > 0)
 		err = -EIO;
 	if (err)
-		flush->bio->bi_status = errno_to_blk_status(err);
+		/*
+		 * ANDROID: errno_to_blk_status() is not in the x86_64 KMI, and
+		 * err is -EIO or a negative errno here, so report an I/O error.
+		 */
+		flush->bio->bi_status = BLK_STS_IOERR;
 	bio_endio(flush->bio);
 	kfree(flush);
 }

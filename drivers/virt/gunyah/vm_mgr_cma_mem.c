@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Copyright (c) 2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
 #define pr_fmt(fmt) "gunyah_vm_mgr_cma_mem: " fmt
@@ -11,7 +11,9 @@
 #include <linux/mutex.h>
 #include <linux/of_reserved_mem.h>
 #include <linux/platform_device.h>
+#include <linux/rwsem.h>
 
+#include <linux/sched/mm.h>
 #include "vm_mgr.h"
 
 struct gunyah_cma {
@@ -23,6 +25,8 @@ struct gunyah_cma {
 	struct list_head list;
 	unsigned long max_size;
 	unsigned long mapped_size;
+	bool is_shared_parcel;
+	struct rw_semaphore parcel_lock;
 };
 
 struct gunyah_cma_parent {
@@ -75,6 +79,7 @@ static int gunyah_cma_release(struct inode *inode, struct file *file)
 
 	guard(mutex)(&cma->lock);
 	cma->fd_active = false;
+
 	if (!cma->page)
 		return 0;
 
@@ -107,13 +112,37 @@ static int gunyah_cma_mmap(struct file *file, struct vm_area_struct *vma)
 	}
 
 	for (i = 0; i < nr_pages; i++)
-		pages[i] = nth_page(cma->page, i);
+		pages[i] = cma->page + i;
 
-	ret =  vm_map_pages_zero(vma, pages, nr_pages);
+	ret = vm_map_pages_zero(vma, pages, nr_pages);
 	if (ret)
 		pr_err("Mapping memory failed: %d\n", ret);
 
 	kvfree(pages);
+	return ret;
+}
+
+static ssize_t gunyah_cma_read(struct file *file, char __user *ubuf,
+							size_t count, loff_t *offset)
+{
+	struct gunyah_cma *cma = file->private_data;
+	int ret;
+
+	if (!cma->page)
+		return -EINVAL;
+
+	ret = down_read_interruptible(&cma->parcel_lock);
+	if (ret)
+		return ret;
+
+	if (cma->is_shared_parcel) {
+		up_read(&cma->parcel_lock);
+		return -EACCES;
+	}
+
+	ret = simple_read_from_buffer(ubuf, count, offset,
+				       page_to_virt(cma->page), cma->mapped_size);
+	up_read(&cma->parcel_lock);
 	return ret;
 }
 
@@ -122,6 +151,7 @@ static const struct file_operations gunyah_cma_fops = {
 	.llseek = generic_file_llseek,
 	.mmap = gunyah_cma_mmap,
 	.open = generic_file_open,
+	.read = gunyah_cma_read,
 	.release = gunyah_cma_release,
 };
 
@@ -129,11 +159,14 @@ int gunyah_cma_reclaim_parcel(struct gunyah_vm *ghvm, struct gunyah_vm_parcel *v
 				struct gunyah_vm_binding *b)
 {
 	struct gunyah_rm_mem_parcel *parcel = &vm_parcel->parcel;
+	struct gunyah_cma *cma;
 	int ret;
 
 	if (parcel->mem_handle == GUNYAH_MEM_HANDLE_INVAL)
 		return 0;
 
+	cma = b->cma.file->private_data;
+	down_write(&cma->parcel_lock);
 	ret = gunyah_rm_mem_reclaim(ghvm->rm, parcel);
 	if (ret) {
 		dev_err(ghvm->parent, "Failed to reclaim parcel: %d\n",
@@ -142,8 +175,12 @@ int gunyah_cma_reclaim_parcel(struct gunyah_vm *ghvm, struct gunyah_vm_parcel *v
 		 * forever because we don't know what state the memory
 		 * is in
 		 */
+		up_write(&cma->parcel_lock);
 		return ret;
 	}
+	cma->is_shared_parcel = false;
+	up_write(&cma->parcel_lock);
+
 	parcel->mem_handle = GUNYAH_MEM_HANDLE_INVAL;
 	kfree(parcel->mem_entries);
 	kfree(parcel->acl_entries);
@@ -181,11 +218,16 @@ int gunyah_cma_share_parcel(struct gunyah_vm *ghvm, struct gunyah_vm_parcel *vm_
 
 	parcel->mem_entries[0].size = cpu_to_le64(*nr << PAGE_SHIFT);
 	parcel->mem_entries[0].phys_addr =
-		cpu_to_le64(page_to_phys(nth_page(cma->page, page_offset)));
+		cpu_to_le64(page_to_phys(cma->page + page_offset));
 
+	down_write(&cma->parcel_lock);
 	ret = gunyah_rm_mem_share(ghvm->rm, parcel);
-	if (ret)
+	if (ret) {
+		up_write(&cma->parcel_lock);
 		goto free_mem_entries;
+	}
+	cma->is_shared_parcel = true;
+	up_write(&cma->parcel_lock);
 
 	vm_parcel->start = *gfn;
 	vm_parcel->pages = *nr;
@@ -314,7 +356,6 @@ static long gunyah_cma_create_mem_fd(struct gunyah_cma *cma)
 
 	return fd;
 err_put_fd:
-	cma->fd_active = false;
 	put_unused_fd(fd);
 	return err;
 }
@@ -393,6 +434,7 @@ static int gunyah_cma_probe(struct platform_device *pdev)
 		}
 
 		mutex_init(&cma->lock);
+		init_rwsem(&cma->parcel_lock);
 		cma->miscdev.parent = &pdev->dev;
 		cma->miscdev.name = mem_name[i];
 		cma->miscdev.minor = MISC_DYNAMIC_MINOR;
@@ -424,6 +466,7 @@ static int gunyah_cma_probe(struct platform_device *pdev)
 		}
 		cma->max_size = rmem->size;
 		cma->page = NULL;
+		cma->is_shared_parcel = false;
 		list_add(&cma->list, &pcma->gunyah_cma_children);
 		dev_dbg(dev, "Created a reserved cma pool for %s\n", mem_name[i]);
 		continue;
@@ -462,7 +505,7 @@ static const struct of_device_id gunyah_cma_match_table[] = {
 
 static struct platform_driver gunyah_cma_driver = {
 	.probe = gunyah_cma_probe,
-	.remove_new = gunyah_cma_remove,
+	.remove = gunyah_cma_remove,
 	.driver = {
 		.name = "gunyah_cma_vm_mem_driver",
 		.of_match_table = gunyah_cma_match_table,

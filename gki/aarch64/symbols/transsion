@@ -1,19 +1,14 @@
 [abi_symbol_list]
   __blkg_prfill_rwstat
   __io_uring_cmd_do_in_task
-  __scsi_register_driver
+  __io_uring_cmd_done
   _atomic_dec_and_lock_irqsave
   add_disk_randomness
   badblocks_show
   bdi_dev_name
-  bio_associate_blkg_from_css
   bio_split
-  bio_split_rw_at
+  bio_submit_split_bioset
   bio_uninit
-  blkcg_activate_policy
-  blkcg_deactivate_policy
-  blkcg_print_blkgs
-  blkg_conf_prep
   blkg_prfill_rwstat
   blkg_rwstat_exit
   blkg_rwstat_init
@@ -24,22 +19,18 @@
   bsg_unregister_queue
   buffer_migrate_folio_norefs
   call_rcu_hurry
-  cgroup_add_dfl_cftypes
   clock_t_to_jiffies
   cpuset_cpu_is_isolated
   devcgroup_check_permission
   direct_write_fallback
   disk_check_media_change
   dma_get_merge_boundary
-  driver_find
   errno_to_blk_status
   generic_fill_statx_atomic_writes
   group_cpus_evenly
-  io_uring_cmd_done
   ioc_find_get_icq
   ioc_lookup_icq
   iov_iter_gap_alignment
-  iov_iter_is_aligned
   kmem_cache_alloc_node_noprof
   mempool_alloc_pages
   mempool_free_pages
@@ -52,37 +43,34 @@
   mmc_erase
   mmc_poll_for_busy
   mmc_register_driver
-  mmc_retune_pause
-  mmc_retune_unpause
   mmc_run_bkops
   mmc_sanitize
   mmc_start_request
   mmc_unregister_driver
+  percpu_ref_is_zero
   percpu_ref_kill_and_confirm
   percpu_ref_resurrect
   percpu_ref_switch_to_atomic_sync
   percpu_ref_switch_to_percpu
   put_io_context
-  queue_limits_commit_update_frozen
   read_cache_folio
   register_tracepoint_module_notifier
   scsi_pr_type_to_block
+  scsi_rescan_device
+  scsi_sense_desc_find
+  sdev_evt_send_simple
   security_bdev_alloc
   security_bdev_free
   simple_statfs
   trace_seq_puts
-  ufshcd_opp_config_clks
+  transport_add_device
+  transport_configure_device
+  transport_destroy_device
+  transport_remove_device
+  transport_setup_device
   unpin_user_folio
-  blkcg_root
+  queue_limits_commit_update
+  queue_limits_commit_update_frozen
+  sysctl_hung_task_timeout_secs
+  ufshcd_opp_config_clks
   io_cgrp_subsys
-  io_cgrp_subsys_on_dfl_key
-
-# required for failure diagnostics
-  __traceiter_android_vh_mmc_blk_reset
-  __traceiter_android_vh_mmc_attach_sd
-  __traceiter_android_vh_sdhci_get_cd
-  __traceiter_android_vh_mmc_gpio_cd_irqt
-  __tracepoint_android_vh_mmc_blk_reset
-  __tracepoint_android_vh_mmc_attach_sd
-  __tracepoint_android_vh_sdhci_get_cd
-  __tracepoint_android_vh_mmc_gpio_cd_irqt

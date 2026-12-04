@@ -204,7 +204,8 @@ static int gzvm_irqfd_assign(struct gzvm *gzvm, struct gzvm_irqfd *args)
 		if (irqfd->eventfd != tmp->eventfd)
 			continue;
 		/* This fd is used for another irq already. */
-		pr_err("already used: gsi=%d fd=%d\n", args->gsi, args->fd);
+		dev_err(gzvm->gzvm_drv->dev,
+			"already used: gsi=%d fd=%d\n", args->gsi, args->fd);
 		ret = -EBUSY;
 		spin_unlock_irq(&gzvm->irqfds.lock);
 		goto fail;

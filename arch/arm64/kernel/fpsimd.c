@@ -33,6 +33,7 @@
 #include <linux/stddef.h>
 #include <linux/sysctl.h>
 #include <linux/swab.h>
+#include <trace/hooks/fpsimd.h>
 
 #include <asm/esr.h>
 #include <asm/exception.h>
@@ -383,7 +384,7 @@ static void task_fpsimd_load(void)
 			 * fpsimd_save_user_state() or memory corruption, we
 			 * should always record an explicit format
 			 * when we save. We always at least have the
-			 * memory allocated for FPSMID registers so
+			 * memory allocated for FPSIMD registers so
 			 * try that and hope for the best.
 			 */
 			WARN_ON_ONCE(1);
@@ -565,7 +566,7 @@ static int vec_proc_do_default_vl(const struct ctl_table *table, int write,
 	return 0;
 }
 
-static struct ctl_table sve_default_vl_table[] = {
+static const struct ctl_table sve_default_vl_table[] = {
 	{
 		.procname	= "sve_default_vector_length",
 		.mode		= 0644,
@@ -588,7 +589,7 @@ static int __init sve_sysctl_init(void) { return 0; }
 #endif /* ! (CONFIG_ARM64_SVE && CONFIG_SYSCTL) */
 
 #if defined(CONFIG_ARM64_SME) && defined(CONFIG_SYSCTL)
-static struct ctl_table sme_default_vl_table[] = {
+static const struct ctl_table sme_default_vl_table[] = {
 	{
 		.procname	= "sme_default_vector_length",
 		.mode		= 0644,
@@ -1267,6 +1268,8 @@ void __init sme_setup(void)
 	if (!system_supports_sme())
 		return;
 
+	min_bit = find_last_bit(info->vq_map, SVE_VQ_MAX);
+
 	/*
 	 * SME doesn't require any particular vector length be
 	 * supported but it does require at least one.  We should have
@@ -1274,9 +1277,8 @@ void __init sme_setup(void)
 	 * let's double check here.  The bitmap is SVE_VQ_MAP sized for
 	 * sharing with SVE.
 	 */
-	WARN_ON(bitmap_empty(info->vq_map, SVE_VQ_MAX));
+	WARN_ON(min_bit >= SVE_VQ_MAX);
 
-	min_bit = find_last_bit(info->vq_map, SVE_VQ_MAX);
 	info->min_vl = sve_vl_from_vq(__bit_to_vq(min_bit));
 
 	max_bit = find_first_bit(info->vq_map, SVE_VQ_MAX);
@@ -1518,6 +1520,12 @@ void do_sme_acc(unsigned long esr, struct pt_regs *regs)
 	}
 
 	put_cpu_fpsimd_context();
+
+	/*
+	 * TIF_SME is now set and SME state is fully initialised.
+	 * Notify vendor drivers via hook.
+	 */
+	trace_android_rvh_sme_smstart(current);
 }
 
 /*
@@ -1924,7 +1932,7 @@ void fpsimd_save_and_flush_cpu_state(void)
  * FPSIMD context when it is scheduled out, or if it is interrupted by kernel
  * mode FPSIMD occurring in softirq context. May be %NULL otherwise.
  */
-void __kernel_neon_begin(struct user_fpsimd_state *state)
+void kernel_neon_begin(struct user_fpsimd_state *state)
 {
 	if (WARN_ON(!system_supports_fpsimd()))
 		return;
@@ -1976,10 +1984,10 @@ void __kernel_neon_begin(struct user_fpsimd_state *state)
 
 	put_cpu_fpsimd_context();
 }
-EXPORT_SYMBOL_GPL(__kernel_neon_begin);
+EXPORT_SYMBOL_GPL(kernel_neon_begin);
 
 /*
- * __kernel_neon_end(): give the CPU FPSIMD registers back to the current task
+ * kernel_neon_end(): give the CPU FPSIMD registers back to the current task
  *
  * Must be called from a context in which kernel_neon_begin() was previously
  * called, with no call to kernel_neon_end() in the meantime.
@@ -1990,7 +1998,7 @@ EXPORT_SYMBOL_GPL(__kernel_neon_begin);
  * The value of @state must match the value passed to the preceding call to
  * kernel_neon_begin().
  */
-void __kernel_neon_end(struct user_fpsimd_state *state)
+void kernel_neon_end(struct user_fpsimd_state *state)
 {
 	if (!system_supports_fpsimd())
 		return;
@@ -2011,7 +2019,7 @@ void __kernel_neon_end(struct user_fpsimd_state *state)
 		current->thread.kernel_fpsimd_state = NULL;
 	}
 }
-EXPORT_SYMBOL_GPL(__kernel_neon_end);
+EXPORT_SYMBOL_GPL(kernel_neon_end);
 
 #ifdef CONFIG_EFI
 
@@ -2045,7 +2053,7 @@ void __efi_fpsimd_begin(void)
 	WARN_ON(preemptible());
 
 	if (may_use_simd()) {
-		__kernel_neon_begin(&efi_fpsimd_state);
+		kernel_neon_begin(&efi_fpsimd_state);
 	} else {
 		/*
 		 * If !efi_sve_state, SVE can't be in use yet and doesn't need
@@ -2094,7 +2102,7 @@ void __efi_fpsimd_end(void)
 		return;
 
 	if (!efi_fpsimd_state_used) {
-		__kernel_neon_end(&efi_fpsimd_state);
+		kernel_neon_end(&efi_fpsimd_state);
 	} else {
 		if (system_supports_sve() && efi_sve_state_used) {
 			bool ffr = true;

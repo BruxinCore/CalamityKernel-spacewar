@@ -39,9 +39,7 @@ int pkvm_host_hvc_pd(u64 device_id, u64 on)
 		return -ENOENT;
 
 	if (on)
-		pd->ops->power_on(pd->pd);
-	else
-		pd->ops->power_off(pd->pd);
+		return pd->ops->power_on(pd->pd);
 
-	return 0;
+	return pd->ops->power_off(pd->pd);
 }

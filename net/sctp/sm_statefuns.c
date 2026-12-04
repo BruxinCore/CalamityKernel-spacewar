@@ -789,7 +789,7 @@ enum sctp_disposition sctp_sf_do_5_1D_ce(struct net *net,
 
 	peer_init = (struct sctp_init_chunk *)(chunk->subh.cookie_hdr + 1);
 	cid = peer_init->chunk_hdr.type;
-	if (!sctp_sk(sk)->hmac &&
+	if (!sctp_sk(sk)->cookie_auth_enable &&
 	    !sctp_verify_init(net, ep, asoc, cid, peer_init, chunk,
 			      &err_chk_p)) {
 		sctp_association_free(new_asoc);
@@ -1122,9 +1122,11 @@ enum sctp_disposition sctp_sf_send_reconf(struct net *net,
 		return SCTP_DISPOSITION_DELETE_TCB;
 	}
 
-	sctp_chunk_hold(asoc->strreset_chunk);
-	sctp_add_cmd_sf(commands, SCTP_CMD_REPLY,
-			SCTP_CHUNK(asoc->strreset_chunk));
+	if (!sctp_chunk_pending(asoc->strreset_chunk)) {
+		sctp_chunk_hold(asoc->strreset_chunk);
+		sctp_add_cmd_sf(commands, SCTP_CMD_REPLY,
+				SCTP_CHUNK(asoc->strreset_chunk));
+	}
 	sctp_add_cmd_sf(commands, SCTP_CMD_STRIKE, SCTP_TRANSPORT(transport));
 
 	return SCTP_DISPOSITION_CONSUME;
@@ -2306,7 +2308,7 @@ enum sctp_disposition sctp_sf_do_5_2_4_dupcook(
 		peer_init = (struct sctp_init_chunk *)
 				(chunk->subh.cookie_hdr + 1);
 		cid = peer_init->chunk_hdr.type;
-		if (!sctp_sk(ep->base.sk)->hmac &&
+		if (!sctp_sk(ep->base.sk)->cookie_auth_enable &&
 		    !sctp_verify_init(net, ep, asoc, cid, peer_init, chunk,
 				      &err_chk_p)) {
 			sctp_association_free(new_asoc);
@@ -4407,7 +4409,7 @@ static enum sctp_ierror sctp_sf_authenticate(
 	struct sctp_shared_key *sh_key = NULL;
 	struct sctp_authhdr *auth_hdr;
 	__u8 *save_digest, *digest;
-	struct sctp_hmac *hmac;
+	const struct sctp_hmac *hmac;
 	unsigned int sig_len;
 	__u16 key_id;
 
@@ -6194,9 +6196,11 @@ enum sctp_disposition sctp_sf_t4_timer_expire(
 	 * chunk, it MUST be the same (including its serial number) as the last
 	 * ASCONF sent.
 	 */
-	sctp_chunk_hold(asoc->addip_last_asconf);
-	sctp_add_cmd_sf(commands, SCTP_CMD_REPLY,
-			SCTP_CHUNK(asoc->addip_last_asconf));
+	if (!sctp_chunk_pending(asoc->addip_last_asconf)) {
+		sctp_chunk_hold(asoc->addip_last_asconf);
+		sctp_add_cmd_sf(commands, SCTP_CMD_REPLY,
+				SCTP_CHUNK(asoc->addip_last_asconf));
+	}
 
 	/* ADDIP 4.1 B5) Restart the T-4 RTO timer. Note that if a different
 	 * destination is selected, then the RTO used will be that of the new

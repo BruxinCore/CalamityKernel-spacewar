@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 
-// Copyright (C) 2024 Google LLC.
+// Copyright (C) 2025 Google LLC.
 
 use kernel::{
     page::PAGE_SIZE,
@@ -141,7 +141,7 @@ impl<T> TreeRangeAllocator<T> {
 
     fn find_best_match(&mut self, size: usize) -> Option<&mut Descriptor<T>> {
         let free_cursor = self.free_tree.cursor_lower_bound(&(size, 0))?;
-        let ((_, offset), _) = free_cursor.current();
+        let ((_, offset), ()) = free_cursor.current();
         self.tree.get_mut(offset)
     }
 

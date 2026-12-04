@@ -11,9 +11,9 @@
 #include <linux/mm.h>
 #include <linux/mutex.h>
 #include <linux/gzvm.h>
+#include <linux/kref.h>
 #include <linux/srcu.h>
 #include <linux/rbtree.h>
-#include <linux/kref.h>
 
 /* GZVM version encode */
 #define GZVM_DRV_MAJOR_VERSION		16
@@ -29,7 +29,8 @@ struct gzvm_driver {
 	struct gzvm_version hyp_version;
 	struct gzvm_version drv_version;
 
-	struct kobject *sysfs_root_dir;
+	struct device *dev;
+
 	u32 demand_paging_batch_pages;
 	u32 destroy_batch_pages;
 
@@ -165,6 +166,7 @@ struct gzvm_vm_stat {
  * @ioevent_lock: lock for ioevent list
  * @vm_list: list head for vm list
  * @vm_id: vm id
+ * @kref: reference counter between vm and vcpu when destroy happened
  * @irq_ack_notifier_list: list head for irq ack notifier
  * @irq_srcu: structure data for SRCU(sleepable rcu)
  * @irq_lock: lock for irq injection
@@ -178,7 +180,6 @@ struct gzvm_vm_stat {
  * page mailbox at the same time
  * @stat: information for VM memory statistics
  * @debug_dir: debugfs directory node for VM memory statistics
- * @kref: reference counter between vm and vcpu when destroy happened
  */
 struct gzvm {
 	struct gzvm_driver *gzvm_drv;
@@ -200,6 +201,8 @@ struct gzvm {
 	struct list_head vm_list;
 	u16 vm_id;
 
+	struct kref kref;
+
 	struct hlist_head irq_ack_notifier_list;
 	struct srcu_struct irq_srcu;
 	struct mutex irq_lock;
@@ -214,7 +217,6 @@ struct gzvm {
 
 	struct gzvm_vm_stat stat;
 	struct dentry *debug_dir;
-	struct kref kref;
 };
 
 long gzvm_dev_ioctl_check_extension(struct gzvm *gzvm, unsigned long args);
@@ -243,6 +245,8 @@ int gzvm_arch_map_guest(u16 vm_id, int memslot_id, u64 pfn, u64 gfn,
 			u64 nr_pages);
 int gzvm_arch_map_guest_block(u16 vm_id, int memslot_id, u64 gfn, u64 nr_pages);
 int gzvm_arch_get_statistics(struct gzvm *gzvm);
+void gzvm_vm_put(struct gzvm *gzvm);
+void gzvm_vm_get(struct gzvm *gzvm);
 int gzvm_vm_internal_arch_enable_cap(struct gzvm *gzvm,
 				     struct gzvm_enable_cap *cap);
 int gzvm_vm_ioctl_arch_enable_cap(struct gzvm *gzvm,
@@ -303,7 +307,5 @@ void eventfd_ctx_do_read(struct eventfd_ctx *ctx, __u64 *cnt);
 struct vm_area_struct *vma_lookup(struct mm_struct *mm, unsigned long addr);
 void add_wait_queue_priority(struct wait_queue_head *wq_head,
 			     struct wait_queue_entry *wq_entry);
-void gzvm_vm_put(struct gzvm *gzvm);
-void gzvm_vm_get(struct gzvm *gzvm);
 
 #endif /* __GZVM_DRV_H__ */

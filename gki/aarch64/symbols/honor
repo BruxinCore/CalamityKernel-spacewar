@@ -1,70 +1,80 @@
 [abi_symbol_list]
-  arch_vma_name
-  anon_vma_name
-  binder_alloc_copy_from_buffer
-  walk_page_range
-  vm_normal_page
-  pmd_clear_bad
-  bio_alloc_bioset
-  bio_add_page
-  bio_associate_blkg
-  bio_put
-  bitmap_parselist
-  contpte_ptep_test_and_clear_young
-  file_path
-  filp_close
-  filp_open_block
-  folio_mapping
-  folios_put_refs
-  fs_bio_set
-  I_BDEV
-  is_dma_buf_file
-  is_vmalloc_or_module_addr
-  kernfs_path_from_node
-  lookup_bdev
-  lruvec_page_state
-  mem_cgroup_from_id
-  mem_cgroup_update_lru_size
-  memory_cgrp_subsys_enabled_key
-  cgroup_add_legacy_cftypes
-  nsec_to_clock_t
-  root_mem_cgroup
-  shrink_slab
-  submit_bio
-  try_to_free_mem_cgroup_pages
-  vm_normal_page
-  walk_page_range
-  si_swapinfo
-  folio_referenced
-  reclaim_pages
-  percpu_ref_is_zero
-  vm_normal_folio_pmd
-  __mod_lruvec_state
-  __mod_zone_page_state
-  __pte_offset_map_lock
-  __pmd_trans_huge_lock
-  __pte_offset_map_lock
-  __show_mem
-  __traceiter_android_vh_page_cache_ra_order_bypass
-  __tracepoint_android_vh_page_cache_ra_order_bypass
-  __traceiter_android_vh_slab_alloc_node
-  __tracepoint_android_vh_slab_alloc_node
-  __traceiter_android_vh_slab_free
-  __tracepoint_android_vh_slab_free
-  __traceiter_android_rvh_hw_protection_shutdown
-  __tracepoint_android_rvh_hw_protection_shutdown
-  __traceiter_android_rvh_cpuinfo_c_show
-  __tracepoint_android_rvh_cpuinfo_c_show
+  netdev_get_name
+  netif_get_flags
+  sock_from_file
+  tcp_done
+  tcp_send_active_reset
+  tcp_sync_mss
+  udp4_lib_lookup
+  udp6_lib_lookup
+  __traceiter_android_vh_binder_before_restore_priority
+  __tracepoint_android_vh_binder_before_restore_priority
+  __traceiter_android_vh_fuse_request_end
+  __traceiter_android_vh_fuse_request_send
+  __tracepoint_android_vh_fuse_request_end
+  __tracepoint_android_vh_fuse_request_send
+  __traceiter_android_vh_inet_create
+  __tracepoint_android_vh_inet_create
+  __traceiter_android_vh_inet_csk_clone_lock
+  __tracepoint_android_vh_inet_csk_clone_lock
+  __traceiter_android_vh_receive_sock
+  __tracepoint_android_vh_receive_sock
+  __traceiter_android_vh_task_get_classid
+  __tracepoint_android_vh_task_get_classid
   __tracepoint_android_vh_security_audit_log_setid
   __traceiter_android_vh_security_audit_log_setid
-  __traceiter_signal_generate
-  __tracepoint_signal_generate
-  __traceiter_android_rvh_do_el1_bti
-  __tracepoint_android_rvh_do_el1_bti
-  __traceiter_android_rvh_panic_unhandled
-  __tracepoint_android_rvh_panic_unhandled
-  __traceiter_android_vh_mutex_init
+  __traceiter_android_vh_sk_alloc
+  __tracepoint_android_vh_sk_alloc
+  __traceiter_android_vh_sk_clone_lock
+  __tracepoint_android_vh_sk_clone_lock
+  __traceiter_android_vh_sock_create
+  __tracepoint_android_vh_sock_create
+  __traceiter_android_vh_tcp_fastsyn
+  __tracepoint_android_vh_tcp_fastsyn
+  __traceiter_android_vh_tcp_rcv_established_fast_path
+  __tracepoint_android_vh_tcp_rcv_established_fast_path
+  __traceiter_android_vh_tcp_rcv_established_slow_path
+  __tracepoint_android_vh_tcp_rcv_established_slow_path
+  __traceiter_android_vh_tcp_v4_connect
+  __tracepoint_android_vh_tcp_v4_connect
+  __traceiter_android_vh_tcp_v6_connect
+  __tracepoint_android_vh_tcp_v6_connect
+  __traceiter_android_vh_tcp_clean_rtx_queue
+  __tracepoint_android_vh_tcp_clean_rtx_queue
+  __traceiter_android_vh_tcp_rcv_rtt_update
+  __tracepoint_android_vh_tcp_rcv_rtt_update
+  __traceiter_android_vh_tcp_rcv_synack
+  __tracepoint_android_vh_tcp_rcv_synack
+  __traceiter_android_vh_tcp_select_window
+  __tracepoint_android_vh_tcp_select_window
+  __traceiter_android_vh_tcp_sock_error
+  __tracepoint_android_vh_tcp_sock_error
+  __traceiter_android_vh_tcp_state_change
+  __tracepoint_android_vh_tcp_state_change
+  __traceiter_android_vh_tcp_update_rtt
+  __tracepoint_android_vh_tcp_update_rtt
+  __traceiter_android_vh_tcp_write_timeout_estab_retrans
+  __tracepoint_android_vh_tcp_write_timeout_estab_retrans
+  __traceiter_android_vh_udp_unicast_rcv_skb
+  __tracepoint_android_vh_udp_unicast_rcv_skb
+  __traceiter_android_vh_udp6_unicast_rcv_skb
+  __tracepoint_android_vh_udp6_unicast_rcv_skb
+  __traceiter_android_vh_udp_v4_connect
+  __tracepoint_android_vh_udp_v4_connect
+  __traceiter_android_vh_udp_v6_connect
+  __tracepoint_android_vh_udp_v6_connect
+  __traceiter_android_vh_uplink_send_msg
+  __tracepoint_android_vh_uplink_send_msg
+  __traceiter_tcp_send_reset
+  __tracepoint_tcp_send_reset
+  __tracepoint_android_vh_set_tsk_need_resched_lazy
+  __traceiter_android_vh_set_tsk_need_resched_lazy
+  __tracepoint_android_vh_task_cmdline_prio_inherit
+  __traceiter_android_vh_task_cmdline_prio_inherit
+  __tracepoint_android_vh_task_cmdline_prio_restore
+  __traceiter_android_vh_task_cmdline_prio_restore
   __tracepoint_android_vh_mutex_init
+  __traceiter_android_vh_mutex_init
   __traceiter_android_vh_rwsem_write_finished
   __tracepoint_android_vh_rwsem_write_finished
   __traceiter_rpm_idle
@@ -75,100 +85,90 @@
   __tracepoint_rpm_return_int
   __traceiter_rpm_suspend
   __tracepoint_rpm_suspend
-  __traceiter_android_vh_binder_transaction_record
-  __tracepoint_android_vh_binder_transaction_record
-  __traceiter_android_vh_prio_inheritance
-  __tracepoint_android_vh_prio_inheritance
-  __traceiter_android_vh_prio_restore
-  __tracepoint_android_vh_prio_restore
-  __traceiter_android_vh_binder_data_preset
-  __tracepoint_android_vh_binder_data_preset
-  __traceiter_android_rvh_init_binder_logs
-  __tracepoint_android_rvh_init_binder_logs
-  __traceiter_android_vh_set_tsk_need_resched_lazy
-  __tracepoint_android_vh_set_tsk_need_resched_lazy
-  __traceiter_android_rvh_vfree_bypass
-  __traceiter_android_rvh_vmalloc_node_bypass
-  __traceiter_android_vh_adjust_alloc_flags
-  __traceiter_android_vh_async_psi_bypass
-  __traceiter_android_vh_check_folio_look_around_ref
-  __traceiter_android_vh_cma_alloc_retry
-  __traceiter_android_vh_get_page_wmark
-  __traceiter_android_vh_killed_process
-  __traceiter_android_vh_oom_reaper_delay_bypass
-  __traceiter_android_vh_thaw_killed_process
-  __traceiter_android_vh_kvmalloc_node_use_vmalloc
-  __traceiter_android_vh_mem_cgroup_alloc
-  __traceiter_android_vh_mem_cgroup_css_offline
-  __traceiter_android_vh_mem_cgroup_css_online
+  __traceiter_android_vh_do_futex
+  __tracepoint_android_vh_do_futex
+  __traceiter_android_vh_futex_wait_start
+  __tracepoint_android_vh_futex_wait_start
+  __traceiter_android_vh_futex_wait_end
+  __tracepoint_android_vh_futex_wait_end
+  __traceiter_android_vh_futex_wake_traverse_plist
+  __tracepoint_android_vh_futex_wake_traverse_plist
+  __traceiter_android_vh_futex_wake_this
+  __tracepoint_android_vh_futex_wake_this
+  __traceiter_android_vh_futex_wake_up_q_finish
+  __tracepoint_android_vh_futex_wake_up_q_finish
+  __tracepoint_android_vh_slab_alloc_node
+  __traceiter_android_vh_slab_alloc_node
+  __tracepoint_android_vh_slab_free
+  __traceiter_android_vh_slab_free
+  __traceiter_android_vh_cgroup_set_task
+  __tracepoint_android_vh_cgroup_set_task
+  __traceiter_android_rvh_f2fs_down_read
+  __tracepoint_android_rvh_f2fs_down_read
+  __traceiter_android_vh_f2fs_improve_priority
+  __tracepoint_android_vh_f2fs_improve_priority
+  __traceiter_android_vh_f2fs_restore_priority
+  __tracepoint_android_vh_f2fs_restore_priority
+  binder_alloc_copy_from_buffer
+  lruvec_page_state
+  arch_vma_name
+  __pmd_trans_huge_lock
+  anon_vma_name
+  vm_normal_page
+  pmd_clear_bad
+  reclaim_pages
+  walk_page_range
+  submit_bio
+  folio_mapping
+  is_vmalloc_or_module_addr
+  __show_mem
+  __pte_offset_map_lock
+  try_to_free_mem_cgroup_pages
+  mem_cgroup_from_id
+  shrink_slab
+  root_mem_cgroup
+  __mod_lruvec_state
+  mem_cgroup_update_lru_size
+  folio_referenced
+  folios_put_refs
+  get_reclaim_params
+  set_reclaim_params
   __traceiter_android_vh_mem_cgroup_free
-  __traceiter_android_vh_mem_cgroup_id_remove
-  __traceiter_android_vh_meminfo_proc_show
-  __traceiter_android_vh_page_add_new_anon_rmap
-  __traceiter_android_vh_process_madvise
-  __traceiter_android_vh_process_madvise_begin
-  __traceiter_android_vh_process_madvise_iter
-  __traceiter_android_vh_should_fault_around
-  __traceiter_android_vh_show_mem
-  __traceiter_android_vh_shrink_slab_bypass
-  __traceiter_android_vh_tune_swappiness
-  __traceiter_mm_vmscan_kswapd_wake
-  __tracepoint_android_rvh_vfree_bypass
-  __tracepoint_android_rvh_vmalloc_node_bypass
-  __tracepoint_android_vh_adjust_alloc_flags
-  __tracepoint_android_vh_async_psi_bypass
-  __tracepoint_android_vh_check_folio_look_around_ref
-  __tracepoint_android_vh_cma_alloc_retry
-  __tracepoint_android_vh_get_page_wmark
-  __tracepoint_android_vh_killed_process
-  __tracepoint_android_vh_oom_reaper_delay_bypass
-  __tracepoint_android_vh_thaw_killed_process
-  __tracepoint_android_vh_kvmalloc_node_use_vmalloc
-  __tracepoint_android_vh_mem_cgroup_alloc
-  __tracepoint_android_vh_mem_cgroup_css_online
-  __tracepoint_android_vh_mem_cgroup_css_offline
-  __tracepoint_android_vh_mem_cgroup_id_remove
   __tracepoint_android_vh_mem_cgroup_free
+  __traceiter_android_vh_mem_cgroup_alloc
+  __tracepoint_android_vh_mem_cgroup_alloc
+  __traceiter_android_vh_mem_cgroup_id_remove
+  __tracepoint_android_vh_mem_cgroup_id_remove
+  __traceiter_android_vh_mem_cgroup_css_offline
+  __tracepoint_android_vh_mem_cgroup_css_offline
+  __traceiter_android_vh_mem_cgroup_css_online
+  __tracepoint_android_vh_mem_cgroup_css_online
+  __traceiter_android_vh_meminfo_proc_show
   __tracepoint_android_vh_meminfo_proc_show
-  __tracepoint_android_vh_page_add_new_anon_rmap
-  __tracepoint_android_vh_process_madvise
-  __tracepoint_android_vh_process_madvise_begin
-  __tracepoint_android_vh_process_madvise_iter
-  __tracepoint_android_vh_show_mem
-  __tracepoint_android_vh_should_fault_around
-  __tracepoint_android_vh_shrink_slab_bypass
-  __tracepoint_android_vh_tune_swappiness
-  __tracepoint_mm_vmscan_kswapd_wake
-  __traceiter_android_vh_add_lazyfree_bypass
-  __tracepoint_android_vh_add_lazyfree_bypass
-  __traceiter_android_vh_mglru_should_abort_scan
-  __tracepoint_android_vh_mglru_should_abort_scan
-  __traceiter_android_vh_do_shrink_slab
-  __tracepoint_android_vh_do_shrink_slab
-  __traceiter_android_vh_modify_scan_control
-  __tracepoint_android_vh_modify_scan_control
-  __traceiter_android_vh_should_continue_reclaim
-  __tracepoint_android_vh_should_continue_reclaim
-  __traceiter_android_vh_meminfo_cache_adjust
-  __tracepoint_android_vh_meminfo_cache_adjust
-  __traceiter_android_vh_si_mem_available_adjust
-  __tracepoint_android_vh_si_mem_available_adjust
-  __traceiter_android_vh_si_meminfo_adjust
-  __tracepoint_android_vh_si_meminfo_adjust
   __traceiter_android_vh_exit_mm
   __tracepoint_android_vh_exit_mm
+  __traceiter_android_vh_show_mem
+  __tracepoint_android_vh_show_mem
   __traceiter_android_vh_print_slabinfo_header
   __tracepoint_android_vh_print_slabinfo_header
   __traceiter_android_vh_cache_show
   __tracepoint_android_vh_cache_show
-  __traceiter_android_rvh_dma_buf_stats_teardown
-  __tracepoint_android_rvh_dma_buf_stats_teardown
-  __traceiter_android_vh_dma_buf_attr_show_start
-  __tracepoint_android_vh_dma_buf_attr_show_start
-  __traceiter_android_vh_dma_buf_attr_show_end
-  __tracepoint_android_vh_dma_buf_attr_show_end
-  __traceiter_android_vh_mark_folio_accessed
-  __tracepoint_android_vh_mark_folio_accessed
+  __traceiter_android_vh_mglru_should_abort_scan
+  __tracepoint_android_vh_mglru_should_abort_scan
+  __traceiter_android_vh_tune_swappiness
+  __tracepoint_android_vh_tune_swappiness
+  __traceiter_android_vh_async_psi_bypass
+  __tracepoint_android_vh_async_psi_bypass
+  __tracepoint_android_vh_psi_group
+  __traceiter_android_vh_psi_group
+  __traceiter_android_rvh_vmalloc_node_bypass
+  __tracepoint_android_rvh_vmalloc_node_bypass
+  __traceiter_android_rvh_vfree_bypass
+  __tracepoint_android_rvh_vfree_bypass
+  __traceiter_android_rvh_do_read_fault
+  __tracepoint_android_rvh_do_read_fault
+  __traceiter_android_vh_should_fault_around
+  __tracepoint_android_vh_should_fault_around
   __traceiter_android_vh_process_madvise_begin
   __tracepoint_android_vh_process_madvise_begin
   __traceiter_android_vh_process_madvise_iter
@@ -177,76 +177,22 @@
   __tracepoint_android_vh_process_madvise
   __traceiter_android_vh_madvise_swapin_walk_pmd_entry
   __tracepoint_android_vh_madvise_swapin_walk_pmd_entry
-  __traceiter_android_vh_look_around
-  __tracepoint_android_vh_look_around
-  __traceiter_android_vh_look_around_migrate_folio
-  __tracepoint_android_vh_look_around_migrate_folio
-  __traceiter_android_vh_test_clear_look_around_ref
-  __tracepoint_android_vh_test_clear_look_around_ref
-  __traceiter_android_vh_free_unref_page_bypass
-  __tracepoint_android_vh_free_unref_page_bypass
-  __traceiter_android_vh_should_alloc_pages_retry
-  __tracepoint_android_vh_should_alloc_pages_retry
-  __traceiter_android_vh_unreserve_highatomic_bypass
-  __tracepoint_android_vh_unreserve_highatomic_bypass
-  __traceiter_android_vh_rmqueue_bulk_bypass
-  __tracepoint_android_vh_rmqueue_bulk_bypass
-  __traceiter_android_vh_ogki_check_vip_status
-  __tracepoint_android_vh_ogki_check_vip_status
-  __traceiter_android_rvh_ogki_task_util
-  __tracepoint_android_rvh_ogki_task_util
-  __traceiter_android_rvh_ogki_uclamp_task_util
-  __tracepoint_android_rvh_ogki_uclamp_task_util
-  __traceiter_android_rvh_ogki_get_task_tags
-  __tracepoint_android_rvh_ogki_get_task_tags
-  __traceiter_android_rvh_ogki_get_task_rsum
-  __tracepoint_android_rvh_ogki_get_task_rsum
-  __traceiter_android_vh_should_memcg_bypass
-  __tracepoint_android_vh_should_memcg_bypass
-  __traceiter_android_vh_rmqueue_smallest_bypass
-  __tracepoint_android_vh_rmqueue_smallest_bypass
-  __traceiter_android_vh_free_one_page_bypass
-  __tracepoint_android_vh_free_one_page_bypass
-  __traceiter_android_vh_reserve_highatomic_bypass
-  __tracepoint_android_vh_reserve_highatomic_bypass
-  __traceiter_android_vh_migration_target_bypass
-  __tracepoint_android_vh_migration_target_bypass
-  __traceiter_android_vh_watermark_fast_ok
-  __tracepoint_android_vh_watermark_fast_ok
-  __traceiter_android_vh_pagetypeinfo_show
-  __tracepoint_android_vh_pagetypeinfo_show
-  __traceiter_android_vh_drain_all_pages_bypass
-  __tracepoint_android_vh_drain_all_pages_bypass
-  __traceiter_android_vh_madvise_cold_or_pageout_abort
-  __traceiter_android_vh_compact_finished
-  __tracepoint_android_vh_madvise_cold_or_pageout_abort
-  __tracepoint_android_vh_compact_finished
-  __traceiter_android_vh_folio_add_lru
-  __tracepoint_android_vh_folio_add_lru
-  netdev_get_name
-  tcp_send_active_reset
-  __traceiter_android_vh_tcp_write_timeout_estab_retrans
-  __tracepoint_android_vh_tcp_write_timeout_estab_retrans
-  __traceiter_android_vh_inet_csk_clone_lock
-  __tracepoint_android_vh_inet_csk_clone_lock
-  __traceiter_android_vh_tcp_connect
-  __tracepoint_android_vh_tcp_connect
-  __traceiter_android_vh_tcp_clean_rtx_queue
-  __tracepoint_android_vh_tcp_clean_rtx_queue
-  __traceiter_android_vh_tcp_rcv_synack
-  __tracepoint_android_vh_tcp_rcv_synack
-  __traceiter_android_vh_udp_unicast_rcv_skb
-  __tracepoint_android_vh_udp_unicast_rcv_skb
-  __traceiter_android_vh_udp6_unicast_rcv_skb
-  __tracepoint_android_vh_udp6_unicast_rcv_skb
-  __traceiter_android_vh_tcp_rcv_established_fast_path
-  __tracepoint_android_vh_tcp_rcv_established_fast_path
-  __traceiter_android_vh_tcp_rcv_established_slow_path
-  __tracepoint_android_vh_tcp_rcv_established_slow_path
-  __traceiter_android_vh_tcp_rcv_rtt_update
-  __tracepoint_android_vh_tcp_rcv_rtt_update
-  percpu_ref_init
-  percpu_ref_exit
+  __traceiter_block_bio_queue
+  __tracepoint_block_bio_queue
+  __traceiter_block_getrq
+  __tracepoint_block_getrq
+  __traceiter_block_rq_complete
+  __tracepoint_block_rq_complete
+  __traceiter_block_rq_issue
+  __tracepoint_block_rq_issue
+  __traceiter_block_rq_merge
+  __tracepoint_block_rq_merge
+  __traceiter_block_rq_requeue
+  __tracepoint_block_rq_requeue
+  __traceiter_android_vh_mem_cgroup_over_high_reclaim
+  __tracepoint_android_vh_mem_cgroup_over_high_reclaim
+  __traceiter_android_vh_mem_cgroup_over_high_penalty
+  __tracepoint_android_vh_mem_cgroup_over_high_penalty
   mempool_exit
   dm_register_target
   dm_unregister_target
@@ -273,20 +219,81 @@
   errseq_set
   filemap_invalidate_inode
   iov_iter_folio_queue
+  ufshcd_mcq_poll_n_cqe_lock
   mempool_init_noprof
   netfs_write_subrequest_terminated
   __filemap_set_wb_err
   __trace_bputs
-  __tracepoint_android_rvh_f2fs_down_read
-  __traceiter_android_rvh_f2fs_down_read
-  __tracepoint_android_vh_f2fs_improve_priority
-  __traceiter_android_vh_f2fs_improve_priority
-  __tracepoint_android_vh_f2fs_restore_priority
-  __traceiter_android_vh_f2fs_restore_priority
   __traceiter_android_vh_f2fs_set_bio_flag
   __tracepoint_android_vh_f2fs_set_bio_flag
-  __tracepoint_android_vh_io_statistics
-  __traceiter_android_vh_io_statistics
+  __traceiter_android_vh_rmqueue_smallest_bypass
+  __tracepoint_android_vh_rmqueue_smallest_bypass
+  __traceiter_android_vh_free_one_page_bypass
+  __tracepoint_android_vh_free_one_page_bypass
+  __traceiter_android_vh_reserve_highatomic_bypass
+  __tracepoint_android_vh_reserve_highatomic_bypass
+  __traceiter_android_vh_migration_target_bypass
+  __tracepoint_android_vh_migration_target_bypass
+  __traceiter_android_vh_watermark_fast_ok
+  __tracepoint_android_vh_watermark_fast_ok
+  __traceiter_android_vh_meminfo_cache_adjust
+  __tracepoint_android_vh_meminfo_cache_adjust
+  __traceiter_android_vh_si_mem_available_adjust
+  __tracepoint_android_vh_si_mem_available_adjust
+  __traceiter_android_vh_si_meminfo_adjust
+  __tracepoint_android_vh_si_meminfo_adjust
+  __traceiter_android_vh_madvise_cold_or_pageout_abort
+  __tracepoint_android_vh_madvise_cold_or_pageout_abort
+  __traceiter_android_vh_compact_finished
+  __tracepoint_android_vh_compact_finished
+  __traceiter_android_vh_page_cache_ra_order_bypass
+  __tracepoint_android_vh_page_cache_ra_order_bypass
+  __traceiter_android_vh_alloc_pages_slowpath_start
+  __tracepoint_android_vh_alloc_pages_slowpath_start
+  __traceiter_android_vh_alloc_pages_slowpath_end
+  __tracepoint_android_vh_alloc_pages_slowpath_end
+  __traceiter_android_vh_add_lazyfree_bypass
+  __tracepoint_android_vh_add_lazyfree_bypass
+  __traceiter_android_vh_oom_reaper_delay_bypass
+  __tracepoint_android_vh_oom_reaper_delay_bypass
+  __traceiter_android_vh_pagetypeinfo_show
+  __tracepoint_android_vh_pagetypeinfo_show
+  __traceiter_mm_vmscan_kswapd_wake
+  __tracepoint_mm_vmscan_kswapd_wake
+  __traceiter_android_vh_shrink_slab_bypass
+  __tracepoint_android_vh_shrink_slab_bypass
+  __traceiter_android_vh_get_page_wmark
+  __tracepoint_android_vh_get_page_wmark
+  __traceiter_android_vh_page_add_new_anon_rmap
+  __tracepoint_android_vh_page_add_new_anon_rmap
+  __traceiter_android_vh_check_folio_look_around_ref
+  __tracepoint_android_vh_check_folio_look_around_ref
+  __traceiter_android_vh_look_around
+  __tracepoint_android_vh_look_around
+  __traceiter_android_vh_look_around_migrate_folio
+  __tracepoint_android_vh_look_around_migrate_folio
+  __traceiter_android_vh_test_clear_look_around_ref
+  __tracepoint_android_vh_test_clear_look_around_ref
+  __traceiter_android_vh_killed_process
+  __tracepoint_android_vh_killed_process
+  __traceiter_android_vh_thaw_killed_process
+  __tracepoint_android_vh_thaw_killed_process
+  __traceiter_android_vh_free_unref_page_bypass
+  __tracepoint_android_vh_free_unref_page_bypass
+  __traceiter_android_vh_kvmalloc_node_use_vmalloc
+  __tracepoint_android_vh_kvmalloc_node_use_vmalloc
+  __traceiter_android_vh_should_alloc_pages_retry
+  __tracepoint_android_vh_should_alloc_pages_retry
+  __traceiter_android_vh_unreserve_highatomic_bypass
+  __tracepoint_android_vh_unreserve_highatomic_bypass
+  __traceiter_android_vh_rmqueue_bulk_bypass
+  __tracepoint_android_vh_rmqueue_bulk_bypass
+  __traceiter_android_vh_should_memcg_bypass
+  __tracepoint_android_vh_should_memcg_bypass
+  __traceiter_android_vh_cma_alloc_retry
+  __tracepoint_android_vh_cma_alloc_retry
+  __traceiter_android_vh_ufs_update_sdev
+  __tracepoint_android_vh_ufs_update_sdev
   __traceiter_android_vh_ufs_eh_timed_out
   __tracepoint_android_vh_ufs_eh_timed_out
   __traceiter_android_vh_ufs_link_startup
@@ -297,12 +304,18 @@
   __tracepoint_android_vh_ufs_wait_for_uic_cmd
   __traceiter_android_vh_ufs_transfer_rsp_status
   __tracepoint_android_vh_ufs_transfer_rsp_status
+  __traceiter_android_rvh_dpm_prepare
+  __tracepoint_android_rvh_dpm_prepare
+  __traceiter_android_vh_count_workingset_refault
+  __tracepoint_android_vh_count_workingset_refault
   __tracepoint_ufshcd_profile_hibern8
   __traceiter_ufshcd_profile_hibern8
   __tracepoint_ufshcd_profile_clk_scaling
   __traceiter_ufshcd_profile_clk_scaling
   __tracepoint_ufshcd_profile_clk_gating
   __traceiter_ufshcd_profile_clk_gating
+  __traceiter_android_rvh_cpuinfo_c_show
+  __tracepoint_android_rvh_cpuinfo_c_show
   __tracepoint_scsi_dispatch_cmd_start
   __traceiter_scsi_dispatch_cmd_start
   __tracepoint_scsi_dispatch_cmd_done
@@ -313,6 +326,8 @@
   __traceiter_android_vh_f2fs_printk
   __tracepoint_android_vh_f2fs_create
   __traceiter_android_vh_f2fs_create
+  __tracepoint_android_vh_io_statistics
+  __traceiter_android_vh_io_statistics
   __traceiter_android_vh_dd_dispatch_request_bypass
   __tracepoint_android_vh_dd_dispatch_request_bypass
   wb_wakeup
@@ -334,116 +349,50 @@
   __tracepoint_android_rvh_do_fcntl
   __traceiter_android_vh_evict
   __tracepoint_android_vh_evict
-  sock_from_file
-  tcp_done
-  udp4_lib_lookup
-  udp6_lib_lookup
-  __traceiter_android_vh_sk_alloc
-  __tracepoint_android_vh_sk_alloc
-  __traceiter_android_vh_sk_free
-  __tracepoint_android_vh_sk_free
-  __traceiter_android_vh_sk_clone_lock
-  __tracepoint_android_vh_sk_clone_lock
-  __traceiter_android_vh_inet_create
-  __tracepoint_android_vh_inet_create
-  __traceiter_android_vh_tcp_sock_error
-  __tracepoint_android_vh_tcp_sock_error
-  __traceiter_android_vh_tcp_select_window
-  __tracepoint_android_vh_tcp_select_window
-  __traceiter_android_vh_uplink_send_msg
-  __tracepoint_android_vh_uplink_send_msg
-  __traceiter_tcp_send_reset
-  __tracepoint_tcp_send_reset
-  __traceiter_android_vh_tcp_fastsyn
-  __tracepoint_android_vh_tcp_fastsyn
-  __traceiter_android_vh_tcp_state_change
-  __tracepoint_android_vh_tcp_state_change
-  __traceiter_android_vh_tcp_update_rtt
-  __tracepoint_android_vh_tcp_update_rtt
-  __traceiter_android_vh_tcp_v4_connect
-  __tracepoint_android_vh_tcp_v4_connect
-  __traceiter_android_vh_tcp_v6_connect
-  __tracepoint_android_vh_tcp_v6_connect
-  __traceiter_android_vh_udp_v4_connect
-  __tracepoint_android_vh_udp_v4_connect
-  __traceiter_android_vh_udp_v6_connect
-  __tracepoint_android_vh_udp_v6_connect
-  __traceiter_android_vh_sock_create
-  __tracepoint_android_vh_sock_create
-  __break_lease
+  pm_wakeup_irq
+  wakeup_sources_stats_open
+  __tracepoint_android_vh_update_uid_stats
+  __tracepoint_android_vh_append_total_power
+  __traceiter_android_vh_update_uid_stats
+  __traceiter_android_vh_append_total_power
   __d_lookup_unhash_wake
-  __fs_parse
-  __mark_inode_dirty
-  __refrigerator
+  __sha256_update
+  __sha512_update
   __traceiter_netfs_sreq
   __tracepoint_netfs_sreq
   __var_waitqueue
   add_swap_extent
   asn1_ber_decoder
-  clear_inode
-  clear_nlink
   copy_page_from_iter
   copy_page_to_iter
   copy_splice_read
-  current_time
-  current_umask
   d_add
   d_alloc_parallel
-  d_drop
-  d_hash_and_lookup
-  d_instantiate
-  d_invalidate
-  d_make_root
+  d_delete
   d_move
-  d_parent_ino
-  d_splice_alias
-  deactivate_locked_super
   deactivate_super
-  dentry_path_raw
-  down_write_trylock
-  drop_nlink
-  errseq_check
   extract_iter_to_sg
   fc_mount
-  fiemap_fill_next_extent
-  fiemap_prep
-  file_modified
-  file_write_and_wait_range
   filemap_fault
   filemap_fdatawrite
   filemap_map_pages
   filemap_migrate_folio
-  filemap_splice_read
+  filemap_read
   finish_no_open
-  finish_open
-  freezer_active
-  freezing_slow_path
   fs_context_for_submount
   fs_param_is_bool
-  fs_param_is_gid
-  fs_param_is_string
-  fs_param_is_u32
   fs_param_is_u64
-  fs_param_is_uid
   generate_random_uuid
-  generic_file_mmap
-  generic_file_open
-  generic_fillattr
   generic_key_instantiate
-  generic_permission
-  generic_read_dir
   generic_setlease
-  iget_failed
-  iget5_locked
-  in_group_p
-  inc_nlink
-  init_special_inode
+  hmac_md5_final
+  hmac_md5_init_usingrawkey
+  hmac_md5_usingrawkey
+  hmac_sha256_final
+  hmac_sha256_init_usingrawkey
   init_wait_var_entry
-  inode_init_once
-  inode_newsize_ok
-  inode_set_ctime_current
   iov_iter_discard
-  iter_file_splice_write
+  iov_iter_npages
   iterate_supers_type
   iunique
   kernel_sigaction
@@ -451,25 +400,18 @@
   key_revoke
   key_type_logon
   key_validate
-  kfree_link
-  kmem_cache_alloc_lru_noprof
-  ktime_get_coarse_real_ts64
-  kvfree_sensitive
-  load_nls
-  load_nls_default
   lock_two_nondirectories
-  lockref_get
   locks_lock_inode_wait
-  logfc
   look_up_OID
-  lookup_positive_unlocked
+  lookup_noperm_positive_unlocked
   mark_mounts_for_expiry
-  mempool_resize
+  md5
+  md5_final
+  md5_init
+  md5_update
   mnt_drop_write_file
   mnt_set_expiry
   mnt_want_write_file
-  mntget
-  names_cachep
   netfs_buffered_read_iter
   netfs_buffered_write_iter_locked
   netfs_dirty_folio
@@ -494,101 +436,106 @@
   netfs_unbuffered_write_iter_locked
   netfs_unpin_writeback
   netfs_writepages
-  noop_direct_IO
-  nop_mnt_idmap
-  out_of_line_wait_on_bit_lock
-  override_creds
-  pagecache_get_page
-  pm_wakeup_irq
   posix_lock_file
   posix_test_lock
-  prepare_kernel_cred
   put_fs_context
-  register_filesystem
   register_key_type
   request_key_tag
-  revert_creds
   security_sb_eat_lsm_opts
-  send_sig
-  seq_escape_mem
   set_anon_super
-  set_freezable
-  set_nlink
-  setattr_copy
-  setattr_prepare
   sget
+  sha512_final
+  sha512_init
   sigprocmask
   simple_dir_operations
+  sk_net_refcnt_upgrade
   sock_sendmsg
   splice_file_range
   sprint_oid
-  strcspn
-  strspn
   super_setup_bdi
   tcp_sock_set_cork
   tcp_sock_set_nodelay
-  tcp_sync_mss
   timestamp_truncate
-  truncate_inode_pages_final
   truncate_inode_pages_range
-  truncate_pagecache
   truncate_pagecache_range
-  truncate_setsize
-  unload_nls
-  unlock_new_inode
+  try_lookup_noperm
   unlock_two_nondirectories
-  unregister_filesystem
   unregister_key_type
   user_describe
   user_destroy
   user_read
   user_revoke
-  utf16s_to_utf8s
-  utf8_to_utf32
   utf8s_to_utf16s
-  vfs_parse_fs_string
-  vfs_setpos
-  __traceiter_block_rq_insert
+  vfs_parse_fs_qstr
+  __traceiter_android_rvh_do_el1_bti
+  __traceiter_android_rvh_do_sea
+  __traceiter_android_rvh_panic_unhandled
+  __traceiter_android_vh_sk_free
   __traceiter_task_newtask
-  __tracepoint_block_rq_insert
+  __tracepoint_android_rvh_do_el1_bti
+  __tracepoint_android_rvh_do_sea
+  __tracepoint_android_rvh_panic_unhandled
+  __tracepoint_android_vh_sk_free
   __tracepoint_task_newtask
-  blkcg_policy_register
-  blkcg_policy_unregister
-  fwnode_usb_role_switch_get
-  get_user_pages_remote
+  _trace_android_vh_pcpu_rwsem_lock_acquired
+  _trace_android_vh_pcpu_rwsem_lock_released
+  filp_open_block
+  flush_signals
+  jiffies64_to_msecs
   mktime64
-  profile_event_unregister
-  rdev_get_dev
+  nvmem_device_find
+  scsi_device_lookup
+  set_task_ioprio
   task_cputime_adjusted
-  tracepoint_srcu
+  tcp_hashinfo
+  udp_table
+  wakeup_sources_walk_next
+  wakeup_sources_walk_start
+  mmc_sw_reset
   tty_chars_in_buffer
   tty_dev_name_to_number
   tty_kclose
   tty_kopen_exclusive
   tty_set_ldisc
   tty_unlock
-  usb_for_each_dev
-  usb_gadget_connect
-  usb_gadget_disconnect
-  wakeup_sources_stats_open
-  wakeup_sources_walk_next
-  wakeup_sources_walk_start
-  __traceiter_android_vh_receive_sock
-  __tracepoint_android_vh_receive_sock
-  __traceiter_android_vh_task_get_classid
-  __tracepoint_android_vh_task_get_classid
-  _trace_android_vh_task_get_classid
-  __tracepoint_android_vh_dc_send_copy
-  __traceiter_android_vh_dc_send_copy
-  __tracepoint_android_vh_dc_receive
-  __traceiter_android_vh_dc_receive
-  __tracepoint_android_vh_update_uid_stats
-  __tracepoint_android_vh_append_total_power
-  __traceiter_android_vh_update_uid_stats
-  __traceiter_android_vh_append_total_power
-  __traceiter_android_rvh_dpm_prepare
-  __tracepoint_android_rvh_dpm_prepare
-  sk_net_refcnt_upgrade
-  d_delete
-  filemap_fdatawrite_range_kick
-
+  __tracepoint_block_io_start
+  __traceiter_block_io_start
+  __tracepoint_block_rq_issue
+  __traceiter_block_rq_issue
+  __tracepoint_block_rq_merge
+  __traceiter_block_rq_merge
+  __tracepoint_block_rq_requeue
+  __traceiter_block_rq_requeue
+  __tracepoint_block_io_done
+  __traceiter_block_io_done
+  __traceiter_android_rvh_submit_bio_pre
+  __tracepoint_android_rvh_submit_bio_pre
+  __traceiter_android_rvh_submit_bio_post
+  __tracepoint_android_rvh_submit_bio_post
+  __tracepoint_android_vh_request_issue_err
+  __traceiter_android_vh_request_issue_err
+  __tracepoint_android_rvh_rq_qos_wait
+  __traceiter_android_rvh_rq_qos_wait
+  __tracepoint_android_vh_wbt_wait
+  __traceiter_android_vh_wbt_wait
+  __tracepoint_android_vh_wbt_track
+  __traceiter_android_vh_wbt_track
+  __tracepoint_android_rvh_blk_execute_rq
+  __traceiter_android_rvh_blk_execute_rq
+  __tracepoint_android_rvh_blk_mq_get_tag
+  __traceiter_android_rvh_blk_mq_get_tag
+  __tracepoint_android_rvh_io_schedule_prepare
+  __traceiter_android_rvh_io_schedule_prepare
+  blk_mq_queue_inflight
+  scsi_device_from_queue
+  blk_mq_quiesce_queue_nowait
+  blk_mq_unquiesce_queue
+  blk_mq_quiesce_tagset
+  blk_mq_unquiesce_tagset
+  __percpu_counter_compare
+  __percpu_counter_sum
+  percpu_counter_set
+  percpu_ref_init
+  percpu_ref_exit
+  wbt_disable_default
+  wbt_enable_default

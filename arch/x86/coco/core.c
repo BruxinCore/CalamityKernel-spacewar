@@ -18,12 +18,44 @@
 #include <asm/processor.h>
 
 enum cc_vendor cc_vendor __ro_after_init = CC_VENDOR_NONE;
+SYM_PIC_ALIAS(cc_vendor);
 u64 cc_mask __ro_after_init;
+SYM_PIC_ALIAS(cc_mask);
 
 static struct cc_attr_flags {
 	__u64 host_sev_snp	: 1,
 	      __resv		: 63;
 } cc_flags;
+
+static bool noinstr pkvm_cc_platform_has(enum cc_attr attr)
+{
+	/*
+	 * Since host can't access pkvm guest's memory, pkvm guest needs to
+	 * share DMA buffers with host to make virtio work. By using these
+	 * attributes, pkvm guest will use bounce buffer for DMA operation,
+	 * and share the bounce buffer with the host.
+	 *
+	 * CC_ATTR_GUEST_UNROLL_STRING_IO: Since string io causes KVM to do
+	 * instruction decoding, to avoid it, use this attribute to unroll
+	 * string io.
+	 *
+	 * CC_ATTR_GUEST_MEM_ENCRYPT: This attribute is checked in
+	 * force_dma_unencrypted() to make all DMA buffers shared with the
+	 * host, and in pci_swiotlb_detect() to force using bounce buffer
+	 * for all DMA.
+	 *
+	 * CC_ATTR_MEM_ENCRYPT: This attribute is checked in
+	 * mem_encrypt_init() to make the bounce buffer shared with the host.
+	 */
+	switch (attr) {
+	case CC_ATTR_GUEST_UNROLL_STRING_IO:
+	case CC_ATTR_GUEST_MEM_ENCRYPT:
+	case CC_ATTR_MEM_ENCRYPT:
+		return true;
+	default:
+		return false;
+	}
+}
 
 static bool noinstr intel_cc_platform_has(enum cc_attr attr)
 {
@@ -65,7 +97,6 @@ static __maybe_unused __always_inline bool amd_cc_platform_vtom(enum cc_attr att
  * up under SME the trampoline area cannot be encrypted, whereas under SEV
  * the trampoline area must be encrypted.
  */
-
 static bool noinstr amd_cc_platform_has(enum cc_attr attr)
 {
 #ifdef CONFIG_AMD_MEM_ENCRYPT
@@ -97,8 +128,14 @@ static bool noinstr amd_cc_platform_has(enum cc_attr attr)
 	case CC_ATTR_GUEST_SEV_SNP:
 		return sev_status & MSR_AMD64_SEV_SNP_ENABLED;
 
+	case CC_ATTR_GUEST_SNP_SECURE_TSC:
+		return sev_status & MSR_AMD64_SNP_SECURE_TSC;
+
 	case CC_ATTR_HOST_SEV_SNP:
 		return cc_flags.host_sev_snp;
+
+	case CC_ATTR_SNP_SECURE_AVIC:
+		return sev_status & MSR_AMD64_SNP_SECURE_AVIC;
 
 	default:
 		return false;
@@ -115,6 +152,8 @@ bool noinstr cc_platform_has(enum cc_attr attr)
 		return amd_cc_platform_has(attr);
 	case CC_VENDOR_INTEL:
 		return intel_cc_platform_has(attr);
+	case CC_VENDOR_PKVM:
+		return pkvm_cc_platform_has(attr);
 	default:
 		return false;
 	}

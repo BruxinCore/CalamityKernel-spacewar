@@ -68,7 +68,7 @@ static void *bpf_ct_opts_result(struct bpf_ct_opts *opts, u32 opts__sz, void *re
 {
 	if (!IS_ERR(ret))
 		return ret;
-	if (opts && opts__sz >= offsetofend(struct bpf_ct_opts, error))
+	if (opts__sz >= offsetofend(struct bpf_ct_opts, error))
 		opts->error = PTR_ERR(ret);
 	return NULL;
 }
@@ -127,8 +127,6 @@ __bpf_nf_ct_alloc_entry(struct net *net, struct bpf_sock_tuple *bpf_tuple,
 	u8 l4proto;
 	int err;
 
-	if (!opts || !bpf_tuple)
-		return ERR_PTR(-EINVAL);
 	if (!(opts_len == NF_BPF_CT_OPTS_SZ || opts_len == 12))
 		return ERR_PTR(-EINVAL);
 

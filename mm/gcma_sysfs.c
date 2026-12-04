@@ -1,9 +1,15 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * GCMA Sysfs interface
+ *
+ */
+
 #include <linux/kobject.h>
 #include <linux/sysfs.h>
 #include <linux/gcma.h>
 #include "gcma_sysfs.h"
 
-extern struct kobject *vendor_mm_kobj;
+struct kobject *vendor_mm_kobj;
 static struct kobject gcma_kobj;
 
 static atomic64_t gcma_stats[NUM_OF_GCMA_STAT];
@@ -107,7 +113,7 @@ static void gcma_kobj_release(struct kobject *obj)
 	/* Never released the static objects */
 }
 
-static struct kobj_type gcma_ktype = {
+static const struct kobj_type gcma_ktype = {
 	.release = gcma_kobj_release,
 	.sysfs_ops = &kobj_sysfs_ops,
 	.default_groups = gcma_groups,

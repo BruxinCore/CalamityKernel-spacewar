@@ -196,26 +196,6 @@ struct device *tty_port_register_device_attr_serdev(struct tty_port *port,
 EXPORT_SYMBOL_GPL(tty_port_register_device_attr_serdev);
 
 /**
- * tty_port_register_device_serdev - register tty or serdev device
- * @port: tty_port of the device
- * @driver: tty_driver for this device
- * @index: index of the tty
- * @host: serial port hardware controller device
- * @parent: parent if exists, otherwise NULL
- *
- * Register a serdev or tty device depending on if the parent device has any
- * defined serdev clients or not.
- */
-struct device *tty_port_register_device_serdev(struct tty_port *port,
-		struct tty_driver *driver, unsigned index,
-		struct device *host, struct device *parent)
-{
-	return tty_port_register_device_attr_serdev(port, driver, index,
-			host, parent, NULL, NULL);
-}
-EXPORT_SYMBOL_GPL(tty_port_register_device_serdev);
-
-/**
  * tty_port_unregister_device - deregister a tty or serdev device
  * @port: tty_port of the device
  * @driver: tty_driver for this device
@@ -409,40 +389,37 @@ void tty_port_hangup(struct tty_port *port)
 }
 EXPORT_SYMBOL(tty_port_hangup);
 
-/**
- * tty_port_tty_hangup - helper to hang up a tty asynchronously
- * @port: tty port
- * @check_clocal: hang only ttys with %CLOCAL unset?
+/*
+ * ANDROID: tty_port_tty_hangup() and tty_port_tty_vhangup() remain inline
+ * wrappers around the exported __tty_port_tty_hangup() to preserve the KMI.
+ * A synchronous hangup looks the tty up under the port mutex so that it does
+ * not return before a racing hangup has shut the port down.
  */
-void tty_port_tty_hangup(struct tty_port *port, bool check_clocal)
-{
-	scoped_guard(tty_port_tty, port) {
-		struct tty_struct *tty = scoped_tty();
-
-		if (!check_clocal || !C_CLOCAL(tty))
-			tty_hangup(tty);
-	}
-}
-EXPORT_SYMBOL_GPL(tty_port_tty_hangup);
-
-/**
- * tty_port_tty_vhangup - helper to hang up a tty synchronously
- * @port: tty port
- */
-void tty_port_tty_vhangup(struct tty_port *port)
+void __tty_port_tty_hangup(struct tty_port *port, bool check_clocal, bool async)
 {
 	struct tty_struct *tty;
+
+	if (async) {
+		scoped_guard(tty_port_tty, port) {
+			tty = scoped_tty();
+
+			if (!check_clocal || !C_CLOCAL(tty))
+				tty_hangup(tty);
+		}
+		return;
+	}
 
 	mutex_lock(&port->mutex);
 	tty = tty_port_tty_get(port);
 	mutex_unlock(&port->mutex);
 
 	if (tty) {
-		tty_vhangup(tty);
+		if (!check_clocal || !C_CLOCAL(tty))
+			tty_vhangup(tty);
 		tty_kref_put(tty);
 	}
 }
-EXPORT_SYMBOL_GPL(tty_port_tty_vhangup);
+EXPORT_SYMBOL_GPL(__tty_port_tty_hangup);
 
 /**
  * tty_port_tty_wakeup - helper to wake up a tty

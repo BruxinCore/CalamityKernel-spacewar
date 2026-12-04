@@ -5,7 +5,7 @@
   alloc_pages_exact_noprof
   __alloc_pages_noprof
   __alloc_skb
-  alloc_workqueue
+  alloc_workqueue_noprof
   alt_cb_patch_nops
   anon_inode_getfd
   __arch_copy_from_user
@@ -19,6 +19,7 @@
   bcmp
   _bin2bcd
   __bitmap_and
+  __bitmap_andnot
   bitmap_free
   __bitmap_set
   bitmap_zalloc
@@ -33,7 +34,10 @@
   bpf_trace_run6
   bpf_trace_run7
   bus_find_device
+  bus_register
+  bus_unregister
   cache_line_size
+  call_rcu
   cancel_delayed_work
   cancel_delayed_work_sync
   cancel_work_sync
@@ -68,6 +72,7 @@
   clk_bulk_disable
   clk_bulk_enable
   clk_bulk_prepare
+  clk_bulk_put
   clk_bulk_unprepare
   clk_disable
   clk_enable
@@ -110,51 +115,27 @@
   cpufreq_register_governor
   cpufreq_register_notifier
   cpufreq_unregister_governor
-  cpu_have_feature
   __cpuhp_remove_state
   __cpuhp_setup_state
   cpu_latency_qos_add_request
   cpu_latency_qos_update_request
   __cpu_online_mask
   __cpu_possible_mask
+  __cpu_present_mask
   cpus_read_lock
   cpus_read_unlock
   crc16
   crc32_le
-  crypto_aead_decrypt
-  crypto_aead_encrypt
-  crypto_aead_setauthsize
-  crypto_aead_setkey
-  crypto_ahash_export
-  crypto_ahash_final
-  crypto_ahash_import
-  crypto_ahash_init
-  crypto_ahash_setkey
-  crypto_ahash_update
-  crypto_alloc_aead
-  crypto_alloc_ahash
-  crypto_alloc_shash
-  crypto_alloc_skcipher
-  crypto_destroy_tfm
-  __crypto_memneq
-  crypto_register_aead
-  crypto_req_done
-  crypto_shash_update
-  crypto_skcipher_decrypt
-  crypto_skcipher_encrypt
-  crypto_skcipher_setkey
-  crypto_unregister_aead
-  __crypto_xor
   csum_partial
   _ctype
   debugfs_attr_read
   debugfs_attr_write
+  debugfs_change_name
   debugfs_create_dir
-  debugfs_create_file
+  debugfs_create_file_full
   debugfs_create_regset32
   debugfs_lookup
   debugfs_remove
-  debugfs_rename
   default_llseek
   delayed_work_timer_fn
   desc_to_gpio
@@ -172,6 +153,7 @@
   devfreq_suspend_device
   devfreq_unregister_opp_notifier
   __dev_fwnode
+  __dev_fwnode_const
   dev_get_regmap
   dev_get_tstats64
   device_add
@@ -180,7 +162,6 @@
   device_create_with_groups
   device_del
   device_destroy
-  device_get_child_node_count
   device_get_match_data
   device_get_named_child_node
   device_get_next_child_node
@@ -190,12 +171,15 @@
   device_match_fwnode
   device_property_match_string
   device_property_present
+  device_property_read_bool
   device_property_read_string
+  device_property_read_string_array
   device_property_read_u32_array
   device_property_read_u8_array
   device_register
   device_remove_file
   device_set_node
+  device_set_of_node_from_dev
   device_set_wakeup_capable
   device_set_wakeup_enable
   device_unregister
@@ -217,6 +201,8 @@
   devm_devfreq_add_device
   devm_devfreq_event_add_edev
   devm_device_add_group
+  __devm_drm_bridge_alloc
+  __devm_drm_panel_alloc
   devm_extcon_dev_allocate
   devm_extcon_dev_register
   devm_extcon_register_notifier
@@ -228,7 +214,6 @@
   devm_gpiod_get_index_optional
   devm_gpiod_get_optional
   devm_gpio_request_one
-  devm_hwrng_register
   devm_iio_channel_get
   devm_iio_device_alloc
   __devm_iio_device_register
@@ -256,6 +241,7 @@
   devm_platform_ioremap_resource
   devm_platform_ioremap_resource_byname
   devm_pm_runtime_enable
+  devm_pm_set_wake_irq
   devm_power_supply_register
   __devm_pwmchip_add
   devm_pwmchip_alloc
@@ -270,7 +256,7 @@
   devm_regulator_get
   devm_regulator_get_optional
   devm_regulator_register
-  devm_remove_action
+  devm_remove_action_nowarn
   devm_request_threaded_irq
   devm_reset_control_array_get
   __devm_reset_control_bulk_get
@@ -285,6 +271,7 @@
   _dev_notice
   dev_pm_domain_attach_by_name
   dev_pm_domain_detach
+  dev_pm_genpd_rpm_always_on
   dev_pm_opp_clear_config
   dev_pm_opp_disable
   dev_pm_opp_find_freq_ceil
@@ -313,6 +300,8 @@
   disable_irq
   disable_irq_nosync
   dma_alloc_attrs
+  dma_alloc_pages
+  dma_async_tx_descriptor_init
   dma_buf_attach
   dma_buf_begin_cpu_access
   dma_buf_detach
@@ -320,28 +309,27 @@
   dma_buf_export
   dma_buf_fd
   dma_buf_get
-  dma_buf_map_attachment
   dma_buf_map_attachment_unlocked
   dma_buf_mmap
   dma_buf_put
-  dma_buf_unmap_attachment
   dma_buf_unmap_attachment_unlocked
-  dma_buf_vmap
   dma_buf_vmap_unlocked
-  dma_buf_vunmap
   dma_buf_vunmap_unlocked
   dma_contiguous_default_area
   dma_fence_add_callback
   dma_fence_context_alloc
+  dma_fence_free
   dma_fence_get_status
   dma_fence_init
   dma_fence_release
   dma_fence_signal
   dma_fence_wait_timeout
   dma_free_attrs
+  dma_free_pages
   dma_get_sgtable_attrs
   dma_heap_add
   dma_heap_get_dev
+  dma_heap_get_drvdata
   dma_heap_get_name
   dmam_alloc_attrs
   dma_map_page_attrs
@@ -351,7 +339,7 @@
   dmam_free_coherent
   dma_mmap_attrs
   dma_pool_alloc
-  dma_pool_create
+  dma_pool_create_node
   dma_pool_destroy
   dma_pool_free
   dma_release_channel
@@ -390,6 +378,7 @@
   drm_bridge_attach
   drm_bridge_detect
   drm_bridge_edid_read
+  drm_bridge_get
   drm_bridge_get_modes
   drm_bridge_hpd_notify
   drm_bridge_remove
@@ -402,9 +391,11 @@
   drm_connector_list_iter_begin
   drm_connector_list_iter_end
   drm_connector_list_iter_next
+  drm_connector_set_panel_orientation
   drm_connector_unregister
   drm_connector_update_edid_property
   drm_crtc_add_crc_entry
+  __drm_debug
   drm_default_rgb_quant_range
   drm_detect_hdmi_monitor
   drm_detect_monitor_audio
@@ -417,11 +408,13 @@
   drm_display_info_set_bus_formats
   drm_display_mode_from_videomode
   drm_display_mode_to_videomode
+  drm_edid_alloc
   drm_edid_connector_add_modes
   drm_edid_connector_update
   drm_edid_free
   drm_edid_raw
   drm_edid_read_ddc
+  drm_edid_valid
   __drm_err
   drm_gem_dumb_map_offset
   drm_gem_get_pages
@@ -443,11 +436,14 @@
   drm_ioctl
   drm_kms_helper_hotplug_event
   drm_kms_helper_is_poll_worker
+  __drmm_add_action_or_reset
   drm_match_cea_mode
+  drm_mode_convert_to_umode
   drm_mode_copy
   drm_mode_create
   drm_mode_debug_printmodeline
   drm_mode_duplicate
+  drm_mode_is_420
   drm_mode_is_420_also
   drm_mode_is_420_only
   drm_mode_object_put
@@ -463,14 +459,17 @@
   drm_modeset_unlock
   drm_mode_vrefresh
   drm_object_attach_property
+  drm_object_property_set_value
   drm_of_find_panel_or_bridge
   drm_open
   drm_panel_add
+  drm_panel_bridge_remove
   drm_panel_disable
   drm_panel_enable
   drm_panel_get_modes
-  drm_panel_init
+  drm_panel_of_backlight
   drm_panel_prepare
+  drm_panel_remove
   drm_panel_unprepare
   drm_poll
   drm_prime_gem_destroy
@@ -485,8 +484,6 @@
   dummy_irq_chip
   enable_irq
   eth_mac_addr
-  ethtool_convert_legacy_u32_to_link_mode
-  ethtool_convert_link_mode_to_legacy_u32
   ethtool_op_get_link
   ethtool_op_get_ts_info
   eth_type_trans
@@ -497,9 +494,11 @@
   extcon_set_property_capability
   extcon_set_state
   extcon_set_state_sync
+  extcon_sync
   extcon_unregister_notifier
   fd_install
   _find_first_bit
+  _find_first_zero_bit
   _find_next_bit
   _find_next_zero_bit
   finish_wait
@@ -519,6 +518,7 @@
   freq_qos_remove_request
   freq_qos_update_request
   fwnode_device_is_available
+  fwnode_get_child_node_count
   fwnode_get_parent
   fwnode_graph_get_next_endpoint
   fwnode_graph_get_remote_endpoint
@@ -538,6 +538,7 @@
   gen_pool_alloc_algo_owner
   gen_pool_create
   gen_pool_destroy
+  gen_pool_dma_zalloc_align
   gen_pool_free_owner
   get_cpu_device
   get_device
@@ -546,7 +547,7 @@
   get_unused_fd_flags
   get_user_pages_remote
   get_zeroed_page_noprof
-  gpiochip_add_pin_range
+  gpiochip_add_pin_range_with_pins
   gpiochip_generic_free
   gpiochip_generic_request
   gpiochip_get_data
@@ -565,14 +566,17 @@
   gpiod_set_value
   gpiod_set_value_cansleep
   gpiod_to_irq
+  gpio_free
   gpio_to_desc
+  gro_receive_skb
   handle_level_irq
   handle_simple_irq
   hdmi_audio_infoframe_init
   hdmi_audio_infoframe_pack
   hdmi_drm_infoframe_pack
-  hdmi_infoframe_pack
   hdmi_infoframe_log
+  hdmi_infoframe_pack
+  hdmi_infoframe_unpack
   hdmi_vendor_infoframe_pack
   hex_dump_to_buffer
   hid_hw_close
@@ -588,8 +592,9 @@
   hid_unregister_driver
   hid_validate_values
   hrtimer_cancel
+  hrtimer_cb_get_time
   hrtimer_forward
-  hrtimer_init
+  hrtimer_setup
   hrtimer_start_range_ns
   i2c_adapter_type
   i2c_add_adapter
@@ -598,6 +603,7 @@
   i2c_client_get_device_id
   i2c_del_adapter
   i2c_del_driver
+  i2c_find_adapter_by_fwnode
   i2c_find_device_by_fwnode
   i2c_get_adapter
   i2c_get_adapter_by_fwnode
@@ -622,9 +628,11 @@
   idr_get_next
   idr_preload
   idr_remove
+  idr_replace
   iio_buffer_init
   iio_buffer_put
   iio_device_attach_buffer
+  iio_device_id
   iio_get_time_ns
   iio_push_to_buffers
   iio_read_channel_processed
@@ -632,7 +640,6 @@
   init_net
   __init_rwsem
   __init_swait_queue_head
-  init_timer_key
   init_wait_entry
   __init_waitqueue_head
   input_allocate_device
@@ -641,6 +648,7 @@
   input_free_device
   input_mt_init_slots
   input_mt_report_slot_state
+  input_mt_sync_frame
   input_register_device
   input_set_abs_params
   input_set_capability
@@ -654,9 +662,8 @@
   iommu_group_put
   iommu_map
   iommu_map_sg
-  iommu_set_fault_handler
   iommu_unmap
-  ioremap_prot
+  __ioremap_prot
   iounmap
   __irq_apply_affinity_hint
   irq_create_mapping_affinity
@@ -678,8 +685,7 @@
   jiffies_to_msecs
   kasan_flag_enabled
   kasprintf
-  __kernel_neon_begin
-  __kernel_neon_end
+  kernel_kobj
   __kfifo_alloc
   __kfifo_free
   __kfifo_in
@@ -694,9 +700,11 @@
   kmem_cache_alloc_noprof
   __kmem_cache_create_args
   kmem_cache_destroy
+  kmem_cache_free
   kmemdup_array
   kmemdup_noprof
   kobject_create_and_add
+  kobject_init_and_add
   kobject_put
   kstrdup
   kstrtobool
@@ -708,7 +716,7 @@
   kstrtouint_from_user
   kstrtoull
   kthread_create_on_node
-  kthread_create_worker
+  kthread_create_worker_on_node
   kthread_destroy_worker
   kthread_flush_worker
   kthread_queue_work
@@ -721,8 +729,6 @@
   kvfree
   kvfree_call_rcu
   __kvmalloc_node_noprof
-  led_classdev_register_ext
-  led_classdev_unregister
   led_set_brightness_nosleep
   led_trigger_register
   led_trigger_unregister
@@ -752,13 +758,13 @@
   media_pad_remote_pad_first
   mem_alloc_profiling_key
   memcpy
-  __memcpy_fromio
-  __memcpy_toio
+  memcpy_fromio
+  memcpy_toio
   memdup_user
   memmove
   mem_section
   memset
-  __memset_io
+  memset_io
   memstart_addr
   mfd_add_devices
   mfd_remove_devices
@@ -778,29 +784,23 @@
   __mmap_lock_do_trace_released
   __mmap_lock_do_trace_start_locking
   mmc_of_parse
-  mmc_of_parse_clk_phase
   mmc_send_tuning
   __mmdrop
   mod_delayed_work_on
   mod_timer
+  __module_get
   module_layout
   module_put
   __msecs_to_jiffies
   msleep
   msleep_interruptible
+  mul_u64_u64_div_u64
   __mutex_init
   mutex_is_locked
   mutex_lock
   mutex_lock_interruptible
   mutex_trylock
   mutex_unlock
-  napi_alloc_skb
-  napi_complete_done
-  napi_disable
-  napi_enable
-  napi_gro_receive
-  __napi_schedule
-  napi_schedule_prep
   __netdev_alloc_skb
   netdev_err
   netdev_info
@@ -810,8 +810,6 @@
   netif_carrier_on
   netif_device_attach
   netif_device_detach
-  netif_napi_add_weight
-  __netif_napi_del
   netif_rx
   netif_schedule_queue
   netif_set_real_num_rx_queues
@@ -839,17 +837,23 @@
   of_clk_src_onecell_get
   of_clk_src_simple_get
   of_count_phandle_with_args
+  of_device_compatible_match
   of_device_get_match_data
   of_device_is_available
   of_device_is_compatible
+  of_dma_controller_free
+  of_dma_controller_register
+  of_dma_is_coherent
   of_drm_find_bridge
   of_drm_find_panel
+  of_drm_get_panel_orientation
   of_find_backlight_by_node
   of_find_compatible_node
   of_find_device_by_node
   of_find_matching_node_and_match
   of_find_mipi_dsi_host_by_node
   of_find_node_by_name
+  of_find_node_by_phandle
   of_find_node_opts_by_path
   of_find_property
   of_get_child_by_name
@@ -871,6 +875,7 @@
   of_machine_compatible_match
   of_match_device
   of_match_node
+  __of_mdiobus_register
   of_node_name_eq
   of_nvmem_cell_get
   __of_parse_phandle_with_args
@@ -879,6 +884,7 @@
   of_platform_populate
   of_property_count_elems_of_size
   of_property_match_string
+  of_property_read_bool
   of_property_read_string
   of_property_read_string_helper
   of_property_read_u32_index
@@ -890,6 +896,7 @@
   of_prop_next_u32
   of_regulator_match
   of_reserved_mem_device_init_by_idx
+  of_reserved_mem_device_release
   __of_reset_control_get
   of_usb_get_dr_mode_by_phy
   of_usb_host_tpl_support
@@ -898,15 +905,19 @@
   panic_notifier_list
   param_array_ops
   param_get_int
+  param_get_uint
   param_ops_bool
   param_ops_charp
   param_ops_int
   param_ops_string
   param_ops_uint
+  param_ops_ullong
   param_ops_ulong
+  pci_alloc_irq_vectors
   pci_disable_device
   pci_disable_link_state
   pcie_capability_clear_and_set_word_unlocked
+  pci_enable_device
   pci_find_capability
   pci_free_irq_vectors
   pci_irq_vector
@@ -915,11 +926,14 @@
   pci_read_config_dword
   pci_read_config_word
   __pci_register_driver
+  pci_release_regions
+  pci_request_regions
   pci_restore_state
   pci_save_state
   pci_set_master
   pci_set_power_state
   pci_unregister_driver
+  pci_write_config_byte
   pci_write_config_dword
   pci_write_config_word
   pcpu_alloc_noprof
@@ -941,6 +955,7 @@
   phy_set_mode_ext
   phy_trigger_machine
   phy_write_mmd
+  pid_task
   pinconf_generic_dt_free_map
   pinconf_generic_dt_node_to_map
   pinctrl_dev_get_drvdata
@@ -974,10 +989,16 @@
   platform_get_ethdev_address
   platform_get_irq
   platform_get_irq_byname
+  platform_get_irq_byname_optional
   platform_get_irq_optional
   platform_get_resource
   platform_get_resource_byname
   platform_irq_count
+  pm_clk_add_clk
+  pm_clk_create
+  pm_clk_destroy
+  pm_clk_resume
+  pm_clk_suspend
   pm_power_off
   __pm_relax
   pm_relax
@@ -999,10 +1020,10 @@
   pm_wakeup_ws_event
   power_supply_am_i_supplied
   power_supply_changed
-  power_supply_for_each_device
+  power_supply_for_each_psy
   power_supply_get_battery_info
   power_supply_get_by_name
-  power_supply_get_by_phandle
+  power_supply_get_by_reference
   power_supply_get_drvdata
   power_supply_get_property
   power_supply_is_system_supplied
@@ -1023,9 +1044,12 @@
   pskb_expand_head
   __pskb_pull_tail
   put_device
+  put_pid
   __put_task_struct
+  __put_task_struct_rcu_cb
   put_unused_fd
   pwm_adjust_config
+  pwm_apply_atomic
   pwm_apply_might_sleep
   queue_delayed_work_on
   queue_work_on
@@ -1055,6 +1079,7 @@
   regcache_cache_only
   regcache_mark_dirty
   regcache_sync
+  __register_chrdev
   register_chrdev_region
   register_netdev
   register_netdevice_notifier
@@ -1109,6 +1134,8 @@
   request_firmware_direct
   request_threaded_irq
   reset_control_assert
+  reset_control_bulk_assert
+  reset_control_bulk_deassert
   reset_control_deassert
   reset_control_reset
   rfkill_alloc
@@ -1124,7 +1151,6 @@
   rtnl_is_locked
   rtnl_lock
   rtnl_unlock
-  scatterwalk_map_and_copy
   sched_clock
   schedule
   schedule_timeout
@@ -1143,7 +1169,6 @@
   sdhci_execute_tuning
   sdhci_get_property
   sdhci_pltfm_clk_get_max_clock
-  sdhci_pltfm_free
   sdhci_pltfm_init
   sdhci_reset
   sdhci_resume_host
@@ -1170,11 +1195,11 @@
   sg_miter_start
   sg_miter_stop
   sg_nents
-  sg_next
-  __sg_page_iter_next
-  __sg_page_iter_start
-  sha1_init
-  sha1_transform
+  sg_nents_for_len
+  sg_pcopy_from_buffer
+  sg_pcopy_to_buffer
+  shrinker_alloc
+  shrinker_register
   simple_attr_open
   simple_attr_release
   simple_read_from_buffer
@@ -1196,6 +1221,8 @@
   skb_tstamp_tx
   sk_skb_reason_drop
   snd_ctl_boolean_mono_info
+  snd_pcm_format_physical_width
+  snd_pcm_format_size
   snd_pcm_format_width
   snd_pcm_hw_constraint_list
   snd_pcm_stop_xrun
@@ -1216,12 +1243,14 @@
   snd_soc_dapm_disable_pin_unlocked
   snd_soc_dapm_force_bias_level
   snd_soc_dapm_force_enable_pin_unlocked
+  snd_soc_dapm_get_bias_level
   snd_soc_dapm_get_enum_double
   snd_soc_dapm_get_volsw
   snd_soc_dapm_new_controls
   snd_soc_dapm_put_enum_double
   snd_soc_dapm_put_volsw
   snd_soc_dapm_sync_unlocked
+  snd_soc_dapm_to_component
   snd_soc_get_dai_name
   snd_soc_get_dai_via_args
   snd_soc_get_dlc
@@ -1239,15 +1268,18 @@
   snd_soc_pm_ops
   snd_soc_put_enum_double
   snd_soc_put_volsw
-  snd_soc_unregister_component
+  snd_soc_ret
+  snd_soc_unregister_component_by_driver
   snprintf
   __spi_alloc_controller
   spi_bus_type
   spi_controller_resume
   spi_controller_suspend
+  spi_register_controller
   __spi_register_driver
   spi_setup
   spi_sync
+  spi_unregister_controller
   sprintf
   sscanf
   __stack_chk_fail
@@ -1261,6 +1293,7 @@
   strncmp
   strncpy
   strnlen
+  strrchr
   strsep
   strstr
   __sw_hweight16
@@ -1279,6 +1312,7 @@
   sysfs_create_group
   sysfs_create_link
   sysfs_emit
+  sysfs_emit_at
   sysfs_remove_file_ns
   sysfs_remove_group
   sysfs_remove_link
@@ -1286,6 +1320,7 @@
   system_freezable_wq
   system_highpri_wq
   system_long_wq
+  system_percpu_wq
   system_power_efficient_wq
   system_state
   system_unbound_wq
@@ -1297,12 +1332,19 @@
   tasklet_setup
   tasklet_unlock_wait
   __task_pid_nr_ns
+  tcpm_cc_change
+  tcpm_pd_hard_reset
+  tcpm_pd_receive
+  tcpm_pd_transmit_complete
+  tcpm_register_port
   tcpm_tcpc_reset
+  tcpm_unregister_port
+  tcpm_vbus_change
   thermal_zone_get_temp
   thermal_zone_get_zone_by_name
   timer_delete
   timer_delete_sync
-  timer_shutdown_sync
+  timer_init_key
   trace_event_buffer_commit
   trace_event_buffer_reserve
   trace_event_printf
@@ -1312,12 +1354,23 @@
   __traceiter_mmap_lock_acquire_returned
   __traceiter_mmap_lock_released
   __traceiter_mmap_lock_start_locking
+  __traceiter_rwmmio_post_read
+  __traceiter_rwmmio_post_write
+  __traceiter_rwmmio_read
+  __traceiter_rwmmio_write
+  __traceiter_sched_set_state_tp
   __tracepoint_mmap_lock_acquire_returned
   __tracepoint_mmap_lock_released
   __tracepoint_mmap_lock_start_locking
+  __tracepoint_rwmmio_post_read
+  __tracepoint_rwmmio_post_write
+  __tracepoint_rwmmio_read
+  __tracepoint_rwmmio_write
+  __tracepoint_sched_set_state_tp
   trace_print_array_seq
   trace_print_symbols_seq
   trace_raw_output_prep
+  __trace_set_current_state
   __trace_trigger_soft_disabled
   typec_mux_get_drvdata
   typec_mux_register
@@ -1326,6 +1379,7 @@
   typec_switch_register
   typec_switch_unregister
   __udelay
+  __unregister_chrdev
   unregister_chrdev_region
   unregister_netdev
   unregister_netdevice_notifier
@@ -1347,6 +1401,7 @@
   usb_deregister_dev
   usb_disabled
   usb_free_urb
+  usb_get_maximum_speed
   usb_hcd_check_unlink_urb
   usb_hcd_giveback_urb
   usb_hcd_link_urb_to_ep
@@ -1381,6 +1436,9 @@
   usb_register_dev
   usb_register_driver
   usb_remove_hcd
+  usb_role_switch_get_drvdata
+  usb_role_switch_register
+  usb_role_switch_unregister
   usb_set_interface
   usb_submit_urb
   __usecs_to_jiffies
@@ -1443,6 +1501,7 @@
   __v4l2_subdev_state_get_format
   v4l2_type_names
   v4l2_valid_dv_timings
+  validate_usercopy_range
   vb2_buffer_done
   vb2_dma_contig_memops
   vb2_fop_mmap
@@ -1484,12 +1543,16 @@
   vzalloc_noprof
   wait_for_completion
   wait_for_completion_interruptible
+  wait_for_completion_interruptible_timeout
   wait_for_completion_timeout
   __wake_up
   wake_up_process
-  wakeup_source_add
-  wakeup_source_remove
+  wakeup_source_register
+  wakeup_source_unregister
   __warn_printk
+  xa_find
+  xa_find_after
+  xa_load
 
 # required by act8865-regulator.ko
   regulator_set_pull_down_regmap
@@ -1499,19 +1562,10 @@
   input_set_poll_interval
   input_setup_polling
 
-# required by aes-ce-ccm.ko
-  ce_aes_expandkey
-  ce_aes_mac_update
-  skcipher_walk_aead_decrypt
-  skcipher_walk_aead_encrypt
-  skcipher_walk_done
-
 # required by ahci.ko
-  pci_alloc_irq_vectors
-  pci_intx
-  pcim_iomap_regions_request_all
-  pcim_iomap_table
+  pcim_iomap
   pcim_pin_device
+  pcim_request_all_regions
   pm_suspend_default_s2idle
   sysfs_add_file_to_group
   sysfs_remove_file_from_group
@@ -1521,83 +1575,6 @@
 
 # required by aspm_ext.ko
   pci_find_ext_capability
-
-# required by bifrost_kbase.ko
-  __bitmap_weight
-  clear_page
-  __ClearPageMovable
-  complete_all
-  debugfs_create_bool
-  devfreq_add_device
-  devfreq_cooling_em_register
-  devfreq_cooling_unregister
-  devfreq_remove_device
-  dev_pm_opp_find_freq_exact
-  dma_fence_default_wait
-  dma_fence_remove_callback
-  downgrade_write
-  down_trylock
-  dump_stack
-  _find_first_zero_bit
-  find_get_pid
-  find_vma_intersection
-  __folio_lock
-  freezer_active
-  freezing_slow_path
-  generic_file_llseek
-  get_file_rcu
-  get_user_pages
-  get_user_pages_fast
-  hrtimer_active
-  iomem_resource
-  kobject_init_and_add
-  kstrndup
-  kstrtobool_from_user
-  ktime_get_raw
-  ktime_get_raw_ts64
-  of_dma_is_coherent
-  of_property_read_variable_u64_array
-  param_get_uint
-  param_ops_byte
-  param_set_uint_minmax
-  percpu_counter_add_batch
-  percpu_counter_batch
-  pid_task
-  pin_user_pages_remote
-  __put_cred
-  put_pid
-  rb_first
-  rb_prev
-  rb_replace_node
-  __refrigerator
-  register_oom_notifier
-  __release_region
-  remap_vmalloc_range
-  __request_region
-  __seq_open_private
-  seq_release_private
-  set_freezable
-  __SetPageMovable
-  shrinker_alloc
-  shrinker_free
-  shrinker_register
-  simple_open
-  static_key_slow_dec
-  static_key_slow_inc
-  strcspn
-  _totalram_pages
-  __traceiter_gpu_mem_total
-  trace_output_call
-  __tracepoint_gpu_mem_total
-  trace_print_flags_seq
-  try_module_get
-  unlock_page
-  unmap_mapping_range
-  unpin_user_page
-  unregister_oom_notifier
-  vmalloc_user_noprof
-  vmf_insert_pfn_prot
-  vm_unmapped_area
 
 # required by bq25890_charger.ko
   devm_regmap_field_bulk_alloc
@@ -1625,10 +1602,12 @@
 # required by cfg80211.ko
   bpf_trace_run11
   bpf_trace_run8
-  __dev_change_net_namespace
+  dev_change_net_namespace
   __dev_get_by_index
   dev_get_by_index
   device_rename
+  faux_device_create
+  faux_device_destroy
   genlmsg_multicast_allns
   genlmsg_put
   genl_register_family
@@ -1666,10 +1645,8 @@
   unregister_pernet_device
   verify_pkcs7_signature
   wireless_nlevent_flush
-  x509_load_certificate_list
 
 # required by chipone-ts.ko
-  gpio_free
   gpio_request_one
   kstrtou16
   __seq_puts
@@ -1677,14 +1654,16 @@
 
 # required by clk-link.ko
   pm_clk_add
-  pm_clk_create
-  pm_clk_destroy
-  pm_clk_resume
-  pm_clk_suspend
 
 # required by clk-out.ko
   __clk_hw_register_gate
   of_clk_parent_fill
+
+# required by clk-pwm.ko
+  pwm_get_state_hw
+
+# required by clk-rk3576.ko
+  syscon_regmap_lookup_by_compatible
 
 # required by clk-rockchip-regmap.ko
   clk_hw_get_num_parents
@@ -1709,6 +1688,9 @@
   clk_register_fixed_factor
   clk_register_gate
   clk_register_mux_table
+  devm_pm_clk_create
+  pm_clk_remove_clk
+  regmap_test_bits
   reset_controller_register
 
 # required by clk-scmi.ko
@@ -1720,13 +1702,8 @@
 # required by cm3218.ko
   i2c_smbus_write_word_data
 
-# required by cpufreq-dt-platdev.ko
-  of_cpu_device_node_get
-
 # required by cpufreq-dt.ko
-  cpufreq_enable_boost_support
-  cpufreq_freq_attr_scaling_available_freqs
-  cpufreq_freq_attr_scaling_boost_freqs
+  cpufreq_boost_set_sw
   cpufreq_generic_frequency_table_verify
   cpufreq_generic_get
   cpufreq_register_driver
@@ -1740,7 +1717,6 @@
   dev_pm_opp_of_cpumask_remove_table
   dev_pm_opp_of_register_em
   dev_pm_opp_set_sharing_cpus
-  policy_has_boost_freq
 
 # required by cpufreq_ondemand.ko
   cpufreq_cpu_get_raw
@@ -1760,19 +1736,18 @@
   mmc_cqe_request_done
   mmc_hw_reset
 
-# required by cryptodev.ko
-  crypto_alloc_akcipher
-  flush_dcache_page
-  krealloc_noprof
-  sg_last
-
 # required by display-connector.ko
+  drm_bridge_put
   drm_probe_ddc
 
 # required by dm9601.ko
   mii_link_ok
 
 # required by drm_display_helper.ko
+  cec_s_conn_info
+  cec_transmit_done_ts
+  _copy_from_iter
+  _copy_to_iter
   drm_atomic_get_new_private_obj_state
   drm_atomic_get_old_private_obj_state
   drm_atomic_get_private_obj_state
@@ -1782,33 +1757,36 @@
   drm_bridge_hpd_disable
   drm_bridge_hpd_enable
   drm_bridge_is_panel
-  drm_connector_register
+  drm_connector_cec_phys_addr_invalidate
+  drm_connector_cec_phys_addr_set
+  drm_connector_dynamic_register
   __drm_crtc_commit_free
   drm_crtc_commit_wait
   drm_crtc_wait_one_vblank
-  __drm_debug
   drm_display_mode_from_cea_vic
   drm_edid_dup
   drm_edid_duplicate
   drm_edid_get_monitor_name
-  drm_edid_valid
+  drm_edid_read
   drm_hdmi_connector_get_output_format_name
   drm_kms_helper_connector_hotplug_event
   drmm_connector_hdmi_init
   drmm_connector_init
   drmm_kmalloc
-  drm_object_property_set_value
   drm_panel_bridge_set_orientation
   __drm_printfn_dbg
   drm_sysfs_connector_property_event
+  fixed_size_llseek
   guid_gen
   guid_null
   hdmi_drm_infoframe_init
   hdmi_spd_infoframe_init
+  init_wait_var_entry
+  iov_iter_revert
+  __var_waitqueue
+  wake_up_var
 
 # required by drm_dma_helper.ko
-  dma_alloc_pages
-  dma_free_pages
   dma_mmap_pages
   drm_atomic_helper_damage_iter_init
   drm_atomic_helper_damage_iter_next
@@ -1818,20 +1796,29 @@
   drm_gem_fb_get_obj
   drm_gem_private_object_init
 
+# required by drm_dp_aux_bus.ko
+  device_for_each_child_reverse
+  dev_pm_domain_attach
+  of_device_modalias
+  of_device_uevent_modalias
+
+# required by dw-dp.ko
+  __drm_atomic_helper_bridge_duplicate_state
+
 # required by dw-hdmi-qp-hdcp.ko
   device_add_groups
   device_remove_groups
 
 # required by dw-hdmi-qp.ko
-  drm_edid_alloc
   hdmi_avi_infoframe_pack_only
 
 # required by dw-hdmi.ko
   drm_connector_attach_hdr_output_metadata_property
   drm_connector_attach_max_bpc_property
 
-# required by dw-mipi-dsi.ko
-  drm_panel_bridge_remove
+# required by dw-mipi-dsi2.ko
+  devm_drm_of_get_bridge
+  mipi_dsi_packet_format_is_short
 
 # required by dw_mmc-rockchip.ko
   clk_get_phase
@@ -1839,14 +1826,12 @@
 # required by dw_mmc.ko
   debugfs_create_u32
   debugfs_create_x64
-  device_property_read_string_array
+  devm_mmc_alloc_host
   mmc_add_host
-  mmc_alloc_host
-  mmc_can_gpio_cd
   mmc_detect_change
-  mmc_free_host
   mmc_gpio_get_cd
   mmc_gpio_get_ro
+  mmc_host_can_gpio_cd
   mmc_regulator_get_supply
   mmc_regulator_set_ocr
   mmc_regulator_set_vqmmc
@@ -1864,7 +1849,6 @@
 # required by dwc2.ko
   __bitmap_clear
   bitmap_find_next_zero_area_off
-  kmem_cache_free
   of_usb_update_otg_caps
   pci_match_id
   phy_reset
@@ -1881,18 +1865,16 @@
   usb_hcd_unmap_urb_for_dma
   usb_hub_clear_tt_buffer
   usb_phy_set_charger_current
-  usb_role_switch_get_drvdata
   usb_role_switch_get_role
-  usb_role_switch_register
-  usb_role_switch_unregister
   usb_speed_string
   usb_wakeup_enabled_descendants
 
 # required by dwmac-rockchip.ko
   csum_tcpudp_nofold
-  ip_send_check
-  of_get_phy_mode
   reset_control_put
+
+# required by dwmac-sun55i.ko
+  devm_regulator_get_enable_optional
 
 # required by fan53555.ko
   i2c_get_match_data
@@ -1916,13 +1898,6 @@
   extcon_get_extcon_dev
   fwnode_create_software_node
   sched_set_fifo
-  tcpm_cc_change
-  tcpm_pd_hard_reset
-  tcpm_pd_receive
-  tcpm_pd_transmit_complete
-  tcpm_register_port
-  tcpm_unregister_port
-  tcpm_vbus_change
 
 # required by gpio-rockchip.ko
   gpiochip_add_data_with_key
@@ -1943,13 +1918,13 @@
 
 # required by hid-alps.ko
   input_alloc_absinfo
-  input_mt_sync_frame
 
 # required by hid-holtek-kbd.ko
   usb_ifnum_to_if
 
-# required by hid-primax.ko
-  hid_report_raw_event
+# required by hid-lenovo.ko
+  led_classdev_register_ext
+  led_classdev_unregister
 
 # required by hid-steelseries.ko
   power_supply_powers
@@ -1959,6 +1934,12 @@
   usb_check_int_endpoints
   usb_interrupt_msg
   usb_kill_urb
+
+# required by himax_mmi.ko
+  gpio_request
+  strnstr
+  sysfs_create_bin_file
+  sysfs_remove_bin_file
 
 # required by hynitron_touch.ko
   regulator_count_voltages
@@ -1982,8 +1963,8 @@
   hid_destroy_device
   hid_driver_reset_resume
   hid_driver_suspend
-  hid_input_report
   hid_parse_report
+  hid_safe_input_report
 
 # required by i2c-mux.ko
   __i2c_transfer
@@ -2004,13 +1985,13 @@
 # required by industrialio-triggered-buffer.ko
   iio_alloc_pollfunc
   iio_dealloc_pollfunc
-  iio_device_id
 
 # required by io-domain.ko
   _dev_crit
 
 # required by kalmia.ko
   usb_bulk_msg
+  usb_check_bulk_endpoints
 
 # required by kfifo_buf.ko
   __kfifo_from_user
@@ -2018,6 +1999,7 @@
 
 # required by leds-gpio.ko
   devm_pinctrl_put
+  gpiod_toggle_active_low
   led_init_default_state_get
 
 # required by leds-rgb13h.ko
@@ -2026,6 +2008,7 @@
 
 # required by ledtrig-heartbeat.ko
   avenrun
+  timer_shutdown_sync
 
 # required by libahci.ko
   __printk_ratelimit
@@ -2041,6 +2024,7 @@
   attribute_container_unregister
   autoremove_wake_function
   blk_abort_request
+  cancel_work
   device_link_remove
   glob_match
   pci_bus_type
@@ -2081,13 +2065,8 @@
 
 # required by mac80211.ko
   alloc_netdev_mqs
-  arc4_crypt
-  arc4_setkey
-  call_rcu
+  __bitmap_subset
   crc32_be
-  crypto_shash_digest
-  crypto_shash_finup
-  crypto_shash_setkey
   dev_alloc_name
   __dev_queue_xmit
   drop_reasons_register_subsys
@@ -2101,6 +2080,8 @@
   kernel_param_unlock
   kfree_skb_list_reason
   ktime_get_seconds
+  kunit_hooks
+  kunit_running
   netdev_set_default_ethtool_ops
   netif_receive_skb
   netif_receive_skb_list
@@ -2129,6 +2110,55 @@
   unregister_inet6addr_notifier
   unregister_inetaddr_notifier
 
+# required by magicsched.ko
+  android_rvh_probe_register
+  available_idle_cpu
+  __cpu_active_mask
+  cpu_scale
+  find_task_by_vpid
+  find_vpid
+  get_task_pid
+  kobj_sysfs_ops
+  on_each_cpu_cond_mask
+  pid_vnr
+  _printk_deferred
+  raw_spin_rq_lock_nested
+  raw_spin_rq_unlock
+  resched_curr
+  root_task_group
+  runqueues
+  __sched_proxy_exec
+  __scx_enabled
+  sysfs_create_groups
+  sysfs_remove_groups
+  __traceiter_android_rvh_check_preempt_wakeup_fair
+  __traceiter_android_rvh_replace_next_task_fair
+  __traceiter_android_rvh_schedule
+  __traceiter_android_rvh_select_task_rq_fair
+  __traceiter_android_rvh_setscheduler
+  __traceiter_android_rvh_setscheduler_prio
+  __traceiter_android_rvh_set_task_comm
+  __traceiter_android_rvh_tick_entry
+  __traceiter_android_rvh_uclamp_eff_get
+  __traceiter_android_vh_free_task
+  __tracepoint_android_rvh_check_preempt_wakeup_fair
+  __tracepoint_android_rvh_replace_next_task_fair
+  __tracepoint_android_rvh_schedule
+  __tracepoint_android_rvh_select_task_rq_fair
+  __tracepoint_android_rvh_setscheduler
+  __tracepoint_android_rvh_setscheduler_prio
+  __tracepoint_android_rvh_set_task_comm
+  __tracepoint_android_rvh_tick_entry
+  __tracepoint_android_rvh_uclamp_eff_get
+  __tracepoint_android_vh_free_task
+  tracepoint_probe_register
+  update_rq_clock
+  __xa_erase
+  __xa_insert
+
+# required by mdio-mux.ko
+  of_mdio_find_bus
+
 # required by nvmem-rockchip-otp.ko
   devm_hwspin_lock_request_specific
   __hwspin_lock_timeout
@@ -2137,7 +2167,6 @@
 
 # required by ohci-hcd.ko
   gen_pool_dma_alloc_align
-  gen_pool_dma_zalloc_align
   usb_hc_died
   usb_hcd_poll_rh_status
   usb_hcds_loaded
@@ -2149,7 +2178,8 @@
 # required by optee.ko
   __arm_smccc_hvc
   bus_for_each_dev
-  __cpu_present_mask
+  devm_memremap
+  devm_memunmap
   disable_percpu_irq
   enable_percpu_irq
   free_percpu_irq
@@ -2161,13 +2191,15 @@
   __request_percpu_irq
   wait_for_completion_killable
 
+# required by panel-edp.ko
+  drm_edid_get_panel_id
+  drm_edid_match
+  drm_edid_read_base_block
+
 # required by panel-simple.ko
   drm_bus_flags_from_videomode
-  drm_connector_set_panel_orientation
   drm_of_lvds_get_data_mapping
-  drm_panel_of_backlight
-  drm_panel_remove
-  i2c_find_adapter_by_fwnode
+  mipi_dsi_bus_type
   mipi_dsi_compression_mode
   mipi_dsi_dcs_get_display_brightness
   mipi_dsi_dcs_set_display_brightness
@@ -2176,7 +2208,7 @@
   mipi_dsi_driver_unregister
   mipi_dsi_generic_write
   mipi_dsi_picture_parameter_set
-  of_drm_get_panel_orientation
+  platform_bus_type
 
 # required by pcie-dw-rockchip.ko
   debugfs_create_devm_seqfile
@@ -2193,8 +2225,16 @@
   dw_pcie_write_dbi2
   of_pci_get_slot_power_limit
   pcie_capability_clear_and_set_word_locked
+  pci_walk_bus
   phy_calibrate
   phy_validate
+
+# required by pcie-rkep.ko
+  pcie_capability_read_word
+  pci_free_irq
+  pci_iomap
+  pci_iounmap
+  pci_request_irq
 
 # required by pcierockchiphost.ko
   devm_pci_alloc_host_bridge
@@ -2207,10 +2247,10 @@
 
 # required by pcs_xpcs.ko
   clk_bulk_get_optional
-  clk_bulk_put
   devm_mdiobus_alloc_size
   __devm_mdiobus_register
   fwnode_mdio_find_device
+  mdiobus_c45_modify
   mdiobus_c45_modify_changed
   mdiobus_c45_read
   mdiobus_c45_write
@@ -2222,20 +2262,11 @@
   phylink_mii_c45_pcs_get_state
   phylink_resolve_c73
 
-# required by phy-rockchip-inno-usb2.ko
-  extcon_sync
-
 # required by phy-rockchip-inno-usb3.ko
   usb_add_phy
 
-# required by phy-rockchip-usbdp.ko
-  reset_control_bulk_assert
-  reset_control_bulk_deassert
-  usb_get_maximum_speed
-
 # required by pinctrl-rockchip.ko
   devm_kasprintf_strarray
-  of_find_node_by_phandle
   pinconf_generic_parse_dt_config
   pinctrl_force_default
   pinctrl_force_sleep
@@ -2247,13 +2278,20 @@
   amba_driver_unregister
   dma_async_device_register
   dma_async_device_unregister
-  dma_async_tx_descriptor_init
   dmaengine_unmap_put
   dma_get_slave_channel
   loops_per_jiffy
-  of_dma_controller_free
-  of_dma_controller_register
   pm_runtime_irq_safe
+
+# required by pm-domains.ko
+  arm_smccc_1_1_get_conduit
+  devm_of_regulator_get
+  of_genpd_add_provider_onecell
+  panic
+  pm_genpd_add_subdomain
+  pm_genpd_init
+  pm_genpd_remove
+  pm_wq
 
 # required by pwm-regulator.ko
   regulator_map_voltage_iterate
@@ -2262,7 +2300,6 @@
   devm_rc_allocate_device
   devm_rc_register_device
   __ndelay
-  pwm_apply_atomic
 
 # required by pwm_bl.ko
   backlight_device_register
@@ -2277,25 +2314,21 @@
 
 # required by r8168.ko
   alloc_etherdev_mqs
-  __bitmap_andnot
   csum_ipv6_magic
+  ethtool_convert_legacy_u32_to_link_mode
+  ethtool_convert_link_mode_to_legacy_u32
   linkwatch_fire_event
-  napi_consume_skb
   netif_set_tso_max_segs
   netif_set_tso_max_size
   pci_clear_master
   pci_clear_mwi
-  pci_enable_device
   pci_enable_msi
   pci_enable_msix_range
   pci_enable_wake
   pci_get_slot
   pci_prepare_to_sleep
-  pci_release_regions
-  pci_request_regions
   pci_set_mwi
   pci_wake_from_d3
-  pci_write_config_byte
   proc_get_parent_data
   proc_mkdir_data
   __skb_pad
@@ -2303,6 +2336,7 @@
 
 # required by realtek.ko
   genphy_c45_an_config_aneg
+  genphy_c45_aneg_done
   genphy_c45_check_and_restart_aneg
   genphy_c45_pma_read_abilities
   genphy_c45_pma_resume
@@ -2314,23 +2348,27 @@
   genphy_read_mmd_unsupported
   genphy_update_link
   genphy_write_mmd_unsupported
+  __mdiobus_c45_read
+  __mdiobus_c45_write
   __mdiobus_read
   __mdiobus_write
   phy_basic_t1_features
   __phy_modify
   phy_modify_changed
+  phy_modify_mmd
   phy_modify_mmd_changed
   phy_modify_paged
   phy_modify_paged_changed
   phy_read_paged
   phy_restore_page
+  phy_save_page
   phy_select_page
   phy_write_paged
 
 # required by reboot-mode.ko
-  kernel_kobj
   kfree_const
   kstrdup_const
+  strreplace
 
 # required by regmap-i3c.ko
   i3c_device_do_priv_xfers
@@ -2342,11 +2380,12 @@
   strcpy
 
 # required by rga3.ko
-  find_vma
+  follow_pfnmap_end
+  follow_pfnmap_start
   idr_alloc_cyclic
   kstrdup_quotable_cmdline
   mmput
-  __pte_offset_map_lock
+  mtree_load
 
 # required by rk628_misc.ko
   platform_device_del
@@ -2357,43 +2396,27 @@
 # required by rk806-core.ko
   devm_regmap_add_irq_chip
 
+# required by rk806-regulator.ko
+  linear_range_get_selector_high
+  rdev_get_dev
+
 # required by rk806-spi.ko
   spi_write_then_read
 
 # required by rk808.ko
+  devm_register_reboot_notifier
   register_syscore_ops
   regmap_add_irq_chip
   regmap_del_irq_chip
   unregister_syscore_ops
 
 # required by rk_cma_heap.ko
-  dma_heap_get_drvdata
   dma_heap_put
-
-# required by rk_crypto.ko
-  asn1_ber_decoder
-  crypto_ahash_digest
-  crypto_ahash_finup
-  crypto_dequeue_request
-  crypto_enqueue_request
-  crypto_init_queue
-  crypto_register_ahash
-  crypto_register_akcipher
-  crypto_register_skcipher
-  crypto_unregister_ahash
-  crypto_unregister_akcipher
-  crypto_unregister_skcipher
-  des_expand_key
-  rsa_parse_priv_key
-  rsa_parse_pub_key
-  scatterwalk_ffwd
-  sg_nents_for_len
-  sg_pcopy_from_buffer
-  sg_pcopy_to_buffer
 
 # required by rk_fiq_debugger.ko
   console_lock
   console_unlock
+  cpu_pm_register_notifier
   of_irq_parse_one
   oops_in_progress
   platform_device_register
@@ -2403,6 +2426,12 @@
 
 # required by rk_ircut.ko
   drain_workqueue
+
+# required by rk_system_heap.ko
+  contig_page_data
+  mod_node_page_state
+  __sg_page_iter_next
+  __sg_page_iter_start
 
 # required by rk_vcodec.ko
   devm_iounmap
@@ -2429,6 +2458,9 @@
   vmf_insert_mixed
   vm_insert_page
 
+# required by rknpu3.ko
+  of_translate_dma_region
+
 # required by rkvtunnel.ko
   fget
   filp_close
@@ -2445,18 +2477,29 @@
   perf_pmu_register
   perf_pmu_unregister
 
+# required by rockchip-dma.ko
+  dmaenginem_async_device_register
+  dma_get_any_slave_channel
+  dmam_pool_create
+  gen_pool_dma_zalloc
+  of_gen_pool_get
+  vchan_dma_desc_free_list
+  vchan_find_desc
+  vchan_init
+  vchan_tx_desc_free
+  vchan_tx_submit
+
+# required by rockchip-fephy.ko
+  phy_basic_features
+
 # required by rockchip-hdmirx.ko
   cpu_latency_qos_remove_request
-  of_reserved_mem_device_release
   smp_call_function_single
   v4l2_ctrl_log_status
   v4l2_ctrl_subscribe_event
   v4l2_find_dv_timings_cap
   v4l2_src_change_event_subscribe
   vb2_fop_read
-
-# required by rockchip-rng.ko
-  devm_of_iomap
 
 # required by rockchip_bus.ko
   cpu_topology
@@ -2467,7 +2510,7 @@
   power_supply_unreg_notifier
 
 # required by rockchip_debug.ko
-  nr_irqs
+  irq_get_nr_irqs
 
 # required by rockchip_dmc.ko
   cpufreq_cpu_put
@@ -2497,14 +2540,16 @@
   iio_channel_get
 
 # required by rockchip_iommu.ko
-  contig_page_data
   dev_iommu_priv_set
+  devm_pm_domain_attach_list
+  devm_release_action
   generic_single_device_group
+  iommu_alloc_pages_node_sz
   iommu_device_register
   iommu_device_sysfs_add
   iommu_device_sysfs_remove
-  __lruvec_stat_mod_folio
-  mod_node_page_state
+  iommu_dma_get_resv_regions
+  iommu_free_pages
   report_iommu_fault
 
 # required by rockchip_ipa.ko
@@ -2542,14 +2587,16 @@
   component_add
   component_bind_all
   component_compare_dev
+  component_compare_of
   component_del
   component_master_add_with_match
   component_master_del
+  component_master_is_bound
   component_match_add_release
   component_unbind_all
+  devm_i2c_add_adapter
   devm_of_phy_get_by_index
   driver_find_device
-  drm_aperture_remove_conflicting_framebuffers
   drm_atomic_add_encoder_bridges
   drm_atomic_bridge_chain_check
   drm_atomic_commit
@@ -2587,9 +2634,11 @@
   drm_atomic_state_alloc
   __drm_atomic_state_free
   drm_bridge_chain_mode_set
+  drm_connector_attach_vrr_capable_property
   drm_connector_helper_hpd_irq_event
   drm_connector_list_update
   drm_connector_set_path_property
+  drm_connector_set_vrr_capable_property
   drm_crtc_cleanup
   drm_crtc_enable_color_mgmt
   drm_crtc_from_index
@@ -2603,6 +2652,7 @@
   drm_crtc_vblank_put
   drm_debugfs_create_files
   drm_debugfs_remove_files
+  drm_dev_set_dma_dev
   drm_edid_read_custom
   drm_encoder_cleanup
   drm_encoder_init
@@ -2616,6 +2666,7 @@
   drm_format_info_min_pitch
   drm_framebuffer_cleanup
   drm_framebuffer_init
+  drm_framebuffer_lookup
   drm_gem_dmabuf_export
   drm_gem_dmabuf_mmap
   drm_gem_dmabuf_release
@@ -2628,7 +2679,6 @@
   drm_gem_map_detach
   drm_gem_map_dma_buf
   drm_gem_unmap_dma_buf
-  drm_get_format_info
   drm_helper_mode_fill_fb_struct
   drm_kms_helper_poll_enable
   drm_kms_helper_poll_fini
@@ -2640,15 +2690,13 @@
   drm_mm_remove_node
   drm_mm_reserve_node
   drm_mm_takedown
-  drm_mode_config_cleanup
   drm_mode_config_helper_resume
   drm_mode_config_helper_suspend
   drm_mode_config_reset
-  drm_mode_convert_to_umode
   drm_mode_create_hdmi_colorspace_property
   drm_mode_create_tv_properties_legacy
   drm_mode_crtc_set_gamma_size
-  drm_mode_is_420
+  drm_mode_get_hv_timing
   drm_mode_object_get
   drm_mode_set_crtcinfo
   drm_modeset_lock_all
@@ -2657,19 +2705,23 @@
   drm_mode_validate_driver
   drm_mode_validate_size
   drm_mode_validate_ycbcr420
+  drm_of_component_match_add
   drm_of_crtc_port_mask
   drm_of_encoder_active_endpoint
+  drm_panel_init
   drm_plane_cleanup
   drm_plane_create_alpha_property
   drm_plane_create_blend_mode_property
   drm_plane_create_color_properties
   drm_plane_create_rotation_property
+  drm_plane_create_scaling_filter_property
   drm_plane_create_zpos_property
   __drm_printfn_seq_file
   drm_property_blob_get
   drm_property_blob_put
   drm_property_create
   drm_property_create_bitmask
+  drm_property_create_blob
   drm_property_create_bool
   drm_property_create_object
   drm_property_create_range
@@ -2679,6 +2731,7 @@
   __drm_puts_seq_file
   drm_rect_calc_hscale
   drm_rect_calc_vscale
+  drm_rect_intersect
   drm_self_refresh_helper_cleanup
   drm_self_refresh_helper_init
   drm_send_event_locked
@@ -2692,11 +2745,13 @@
   fwnode_get_name
   hdmi_drm_infoframe_pack_only
   iommu_domain_free
-  iommu_paging_domain_alloc
+  iommu_paging_domain_alloc_flags
   irq_set_irqchip_state
+  kthread_cancel_delayed_work_sync
+  kthread_delayed_work_timer_fn
+  kthread_queue_delayed_work
   memblock_free
   memchr_inv
-  mipi_dsi_packet_format_is_short
   of_clk_set_defaults
   of_fwnode_ops
   of_get_next_parent
@@ -2707,6 +2762,8 @@
   platform_find_device_by_driver
   __platform_register_drivers
   platform_unregister_drivers
+  prot_ns_shared
+  rsi_present
   sched_set_fifo_low
   sort
   sysfs_notify
@@ -2718,7 +2775,6 @@
   rtc_update_irq
 
 # required by scmi_transport_optee.ko
-  device_set_of_node_from_dev
   platform_device_add_data
 
 # required by sdhci-of-arasan.ko
@@ -2728,7 +2784,6 @@
   sdhci_set_uhs_signaling
 
 # required by sdhci-of-dwcmshc.ko
-  dev_pm_genpd_rpm_always_on
   dma_get_required_mask
   sdhci_adma_write_desc
   sdhci_enable_v4_mode
@@ -2751,7 +2806,6 @@
   fasync_helper
   get_sg_io_hdr
   kill_fasync
-  __module_get
   put_sg_io_hdr
   _raw_write_lock_irq
   _raw_write_unlock_irq
@@ -2765,16 +2819,11 @@
   scsi_register_interface
   sdev_prefix_printk
 
-# required by sha1-ce.ko
-  crypto_register_shash
-  crypto_sha1_finup
-  crypto_sha1_update
-  crypto_unregister_shash
-
 # required by sii902x.ko
   hdmi_avi_infoframe_pack
 
 # required by smsc.ko
+  devm_clk_get_optional_enabled_with_rate
   ethtool_puts
 
 # required by smsc95xx.ko
@@ -2795,8 +2844,10 @@
   phy_init_hw
   phy_mii_ioctl
   phy_print_status
+  phy_set_asym_pause
   phy_start
   phy_stop
+  phy_support_asym_pause
   usb_autopm_get_interface_no_resume
 
 # required by snd-soc-aw883xx.ko
@@ -2809,12 +2860,21 @@
 # required by snd-soc-hdmi-codec.ko
   snd_ctl_add
   snd_ctl_new1
+  snd_info_create_card_entry
+  snd_info_free_entry
+  snd_parse_eld
   snd_pcm_add_chmap_ctls
   snd_pcm_create_iec958_consumer_default
   snd_pcm_fill_iec958_consumer
   snd_pcm_fill_iec958_consumer_hw_params
   snd_pcm_hw_constraint_eld
   snd_pcm_stop
+  snd_print_eld_info
+  snd_show_eld
+
+# required by snd-soc-rk730.ko
+  snd_soc_dapm_force_enable_pin
+  snd_soc_dapm_sync
 
 # required by snd-soc-rk817.ko
   snd_soc_component_exit_regmap
@@ -2824,49 +2884,40 @@
   snd_soc_dapm_new_widgets
 
 # required by snd-soc-rockchip-i2s-tdm.ko
-  gpio_device_find_by_fwnode
   regcache_sync_region
 
 # required by snd-soc-rockchip-multicodecs.ko
+  of_phandle_iterator_init
+  of_phandle_iterator_next
   snd_soc_dapm_get_pin_switch
   snd_soc_dapm_info_pin_switch
   snd_soc_dapm_put_pin_switch
   snd_soc_jack_add_zones
   snd_soc_jack_get_type
-
-# required by snd-soc-rockchip-pdm-v2.ko
-  snd_soc_get_volsw_range
-  snd_soc_info_volsw_range
-  snd_soc_put_volsw_range
+  snd_soc_poweroff
 
 # required by snd-soc-rockchip-spdif.ko
   snd_pcm_create_iec958_consumer_hw_params
 
 # required by snd-soc-rockchip-spdifrx.ko
   snd_ctl_notify
-  snd_soc_add_dai_controls
   snd_soc_card_get_kcontrol
 
 # required by snd-soc-rockchip-trcm.ko
   snd_dmaengine_pcm_prepare_slave_config
   snd_dmaengine_pcm_refine_runtime_hwparams
   snd_dmaengine_pcm_set_config_from_dai_data
-  snd_pcm_format_size
   snd_pcm_hw_constraint_integer
   snd_pcm_period_elapsed
   snd_pcm_set_managed_buffer
   snd_soc_add_component
   snd_soc_component_initialize
-  snd_soc_set_runtime_hwparams
-  snd_soc_unregister_component_by_driver
-
-# required by snd-soc-rockchip.ko
-  snd_pcm_format_physical_width
 
 # required by snd-soc-simple-card-utils.ko
   devm_get_clk_from_child
   devm_kvasprintf
   of_graph_get_endpoint_count
+  of_graph_get_next_port
   of_graph_get_port_parent
   snd_pcm_hw_constraint_minmax
   snd_soc_card_jack_new
@@ -2884,25 +2935,32 @@
   snd_soc_of_parse_aux_devs
   snd_soc_of_parse_node_prefix
 
+# required by spi-bitbang.ko
+  spi_finalize_current_transfer
+
+# required by spi-gpio.ko
+  __devm_spi_alloc_controller
+
 # required by spi-rockchip-slave.ko
   spi_finalize_current_message
-  wait_for_completion_interruptible_timeout
+
+# required by spi-rockchip.ko
+  dev_warn_probe
 
 # required by spidev.ko
-  __register_chrdev
   spi_target_abort
   stream_open
-  __unregister_chrdev
 
 # required by st_lsm6dsx.ko
-  iio_device_claim_direct_mode
-  iio_device_release_direct_mode
+  __iio_device_claim_direct
+  __iio_device_release_direct
   iio_push_event
   iio_read_mount_matrix
   iio_show_mount_matrix
 
 # required by st_lsm6dsx_i3c.ko
   i3c_device_match_id
+  i3cdev_to_dev
   i3c_driver_register_with_owner
   i3c_driver_unregister
 
@@ -2915,7 +2973,6 @@
   of_alias_get_highest_id
   of_get_mac_address
   of_phy_is_fixed_link
-  platform_get_irq_byname_optional
 
 # required by stmmac.ko
   bpf_dispatcher_xdp_func
@@ -2925,9 +2982,14 @@
   bpf_warn_invalid_xdp_action
   devm_alloc_etherdev_mqs
   __devm_alloc_percpu
-  devm_gpiod_put
   dev_open
   eth_header_parse_protocol
+  ethtool_mmsv_event_handle
+  ethtool_mmsv_get_mm
+  ethtool_mmsv_init
+  ethtool_mmsv_link_state_handle
+  ethtool_mmsv_set_mm
+  ethtool_mmsv_stop
   flow_block_cb_setup_simple
   flow_rule_match_basic
   flow_rule_match_ipv4_addrs
@@ -2939,20 +3001,25 @@
   get_device_system_crosststamp
   hrtimer_try_to_cancel
   mdiobus_get_phy
-  mul_u64_u64_div_u64
-  netdev_alert
+  napi_alloc_skb
+  napi_build_skb
+  napi_complete_done
+  napi_disable
+  napi_enable
+  __napi_schedule
+  napi_schedule_prep
   netdev_pick_tx
   netdev_reset_tc
   netdev_rss_key_fill
   netdev_set_num_tc
   netdev_set_tc_queue
+  netif_napi_add_weight_locked
+  __netif_napi_del_locked
   __num_online_cpus
-  __of_mdiobus_register
   page_pool_alloc_pages
   page_pool_create
   page_pool_destroy
   page_pool_put_unrefed_netmem
-  phy_init_eee
   phylink_connect_phy
   phylink_create
   phylink_destroy
@@ -2972,17 +3039,20 @@
   phylink_limit_mac_speed
   phylink_mii_ioctl
   phylink_pcs_pre_init
+  phylink_prepare_resume
   phylink_resume
+  phylink_rx_clk_stop_block
+  phylink_rx_clk_stop_unblock
   phylink_speed_down
   phylink_speed_up
   phylink_start
   phylink_stop
   phylink_suspend
-  phy_support_eee
   ptp_clock_event
   ptp_clock_index
   ptp_clock_register
   ptp_clock_unregister
+  timespec64_add_safe
   __traceiter_xdp_exception
   __tracepoint_xdp_exception
   xdp_convert_zc_to_xdp_frame
@@ -3016,13 +3086,11 @@
   xsk_uses_need_wakeup
 
 # required by sw_sync.ko
-  dma_fence_free
   dma_fence_signal_locked
-  __get_task_comm
 
 # required by tcpci_husb311.ko
   device_find_child
-  device_find_child_by_name
+  device_match_name
   tcpci_get_tcpm_port
   tcpci_irq
   tcpci_register_port
@@ -3030,19 +3098,24 @@
 
 # required by tee.ko
   add_uevent_var
-  bus_register
-  bus_unregister
   class_find_device
-  crypto_shash_final
   gen_pool_first_fit_align
   gen_pool_virt_to_phys
-  idr_replace
   in_egroup_p
   iov_iter_extract_pages
   iov_iter_kvec
   iov_iter_npages
   unpin_user_pages
   uuid_null
+  __xa_cmpxchg
+  xa_store
+
+# required by test_power.ko
+  param_get_bool
+  param_set_bool
+  power_supply_get_property_direct
+  power_supply_register_extension
+  power_supply_unregister_extension
 
 # required by timer-rockchip.ko
   clockevents_config_and_register
@@ -3054,23 +3127,19 @@
   usb_get_dev
   usb_put_dev
 
-# required by twofish_generic.ko
-  crypto_register_alg
-  crypto_unregister_alg
-
 # required by ufs-rockchip.ko
-  ufshcd_config_pwr_mode
+  devm_clk_bulk_get_all_enabled
+  ufshcd_dme_enable
+  ufshcd_dme_reset
   ufshcd_dme_set_attr
-  ufshcd_hba_enable
-  ufshcd_hba_stop
-  ufshcd_hold
-  ufshcd_is_hba_active
-  ufshcd_make_hba_operational
   ufshcd_pltfrm_init
-  ufshcd_release
-  ufshcd_remove
+  ufshcd_pltfrm_remove
   ufshcd_resume_complete
+  ufshcd_runtime_resume
+  ufshcd_runtime_suspend
   ufshcd_suspend_prepare
+  ufshcd_system_resume
+  ufshcd_system_suspend
 
 # required by usb_f_rndis.ko
   config_ep_by_speed
@@ -3122,6 +3191,78 @@
   usb_put_intf
   usb_unanchor_urb
 
+# required by valhall_kbase.ko
+  __bitmap_equal
+  __bitmap_or
+  __bitmap_weight
+  complete_all
+  debugfs_create_bool
+  devfreq_add_device
+  devfreq_cooling_em_register
+  devfreq_cooling_unregister
+  devfreq_remove_device
+  dev_pm_opp_find_freq_exact
+  dma_fence_default_wait
+  dma_fence_remove_callback
+  downgrade_write
+  down_read_trylock
+  dump_stack
+  find_get_pid
+  find_vma_intersection
+  __folio_lock
+  freezer_active
+  freezing_slow_path
+  generic_file_llseek
+  get_file_active
+  get_user_pages
+  get_user_pages_fast
+  hrtimer_active
+  hrtimer_setup_on_stack
+  iomem_resource
+  __kfifo_out_peek
+  kobject_del
+  kstrndup
+  kstrtobool_from_user
+  ktime_get_raw
+  ktime_get_raw_ts64
+  memchr
+  of_property_read_variable_u64_array
+  param_ops_byte
+  param_set_uint_minmax
+  percpu_counter_add_batch
+  percpu_counter_batch
+  pin_user_pages_remote
+  __put_cred
+  rb_first
+  rb_prev
+  rb_replace_node
+  __refrigerator
+  register_oom_notifier
+  __release_region
+  remap_vmalloc_range
+  __request_region
+  __seq_open_private
+  seq_release_private
+  set_freezable
+  shmem_file_setup
+  shrinker_free
+  simple_open
+  static_key_slow_inc
+  strcspn
+  _totalram_pages
+  __traceiter_gpu_mem_total
+  trace_output_call
+  __tracepoint_gpu_mem_total
+  trace_print_flags_seq
+  try_module_get
+  unlock_page
+  unmap_mapping_range
+  unpin_user_page
+  unregister_oom_notifier
+  vmalloc_user_noprof
+  vmf_insert_pfn_prot
+  vm_unmapped_area
+
 # required by video-rk628.ko
   dput
 
@@ -3131,7 +3272,7 @@
   work_busy
 
 # required by video_rkisp.ko
-  param_ops_ullong
+  devm_devfreq_remove_device
   v4l2_ctrl_poll
 
 # required by video_rkvpss.ko
@@ -3148,4 +3289,10 @@
   vm_unmap_ram
 
 # required by vl6180.ko
+  __devm_iio_trigger_alloc
+  devm_iio_trigger_register
+  iio_buffer_enabled
   iio_read_const_attr
+  iio_trigger_poll_nested
+  iio_trigger_validate_own_device
+  iio_validate_own_trigger

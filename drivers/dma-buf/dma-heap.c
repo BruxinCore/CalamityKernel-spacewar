@@ -11,6 +11,7 @@
 #include <linux/dma-buf.h>
 #include <linux/dma-heap.h>
 #include <linux/err.h>
+#include <linux/export.h>
 #include <linux/list.h>
 #include <linux/nospec.h>
 #include <linux/page_size_compat.h>
@@ -238,7 +239,7 @@ static long dma_heap_ioctl(struct file *file, unsigned int ucmd,
 			dma_buf_put(dmabuf);
 			ret = -EFAULT;
 		} else {
-			fd_install(fd, dmabuf->file);
+			dma_buf_fd_install(dmabuf, fd);
 		}
 
 		break;
@@ -273,7 +274,7 @@ void *dma_heap_get_drvdata(struct dma_heap *heap)
 {
 	return heap->priv;
 }
-EXPORT_SYMBOL_GPL(dma_heap_get_drvdata);
+EXPORT_SYMBOL_NS_GPL(dma_heap_get_drvdata, "DMA_BUF_HEAP");
 
 static void dma_heap_release(struct kref *ref)
 {
@@ -326,7 +327,7 @@ const char *dma_heap_get_name(struct dma_heap *heap)
 {
 	return heap->name;
 }
-EXPORT_SYMBOL_GPL(dma_heap_get_name);
+EXPORT_SYMBOL_NS_GPL(dma_heap_get_name, "DMA_BUF_HEAP");
 
 /**
  * dma_heap_add - adds a heap to dmabuf heaps
@@ -420,107 +421,28 @@ err0:
 	kfree(heap);
 	return err_ret;
 }
-EXPORT_SYMBOL_GPL(dma_heap_add);
+EXPORT_SYMBOL_NS_GPL(dma_heap_add, "DMA_BUF_HEAP");
 
 static char *dma_heap_devnode(const struct device *dev, umode_t *mode)
 {
 	return kasprintf(GFP_KERNEL, "dma_heap/%s", dev_name(dev));
 }
 
-long dma_heap_try_get_pool_size_kb(void)
-{
-	struct dma_heap *heap;
-	u64 total_pool_size = 0;
-
-	if (!mutex_trylock(&heap_list_lock))
-		return -1;
-
-	list_for_each_entry(heap, &heap_list, list) {
-		if (heap->ops->get_pool_size)
-			total_pool_size += heap->ops->get_pool_size(heap);
-	}
-	mutex_unlock(&heap_list_lock);
-
-	return (long)(total_pool_size / 1024);
-}
-EXPORT_SYMBOL_GPL(dma_heap_try_get_pool_size_kb);
-
-static ssize_t total_pools_kb_show(struct kobject *kobj,
-				   struct kobj_attribute *attr, char *buf)
-{
-	struct dma_heap *heap;
-	u64 total_pool_size = 0;
-
-	mutex_lock(&heap_list_lock);
-	list_for_each_entry(heap, &heap_list, list) {
-		if (heap->ops->get_pool_size)
-			total_pool_size += heap->ops->get_pool_size(heap);
-	}
-	mutex_unlock(&heap_list_lock);
-
-	return sysfs_emit(buf, "%llu\n", total_pool_size / 1024);
-}
-
-static struct kobj_attribute total_pools_kb_attr =
-	__ATTR_RO(total_pools_kb);
-
-static struct attribute *dma_heap_sysfs_attrs[] = {
-	&total_pools_kb_attr.attr,
-	NULL,
-};
-
-ATTRIBUTE_GROUPS(dma_heap_sysfs);
-
-static struct kobject *dma_heap_kobject;
-
-static int dma_heap_sysfs_setup(void)
-{
-	int ret;
-
-	dma_heap_kobject = kobject_create_and_add("dma_heap", kernel_kobj);
-	if (!dma_heap_kobject)
-		return -ENOMEM;
-
-	ret = sysfs_create_groups(dma_heap_kobject, dma_heap_sysfs_groups);
-	if (ret) {
-		kobject_put(dma_heap_kobject);
-		return ret;
-	}
-
-	return 0;
-}
-
-static void dma_heap_sysfs_teardown(void)
-{
-	kobject_put(dma_heap_kobject);
-}
-
 static int dma_heap_init(void)
 {
 	int ret;
 
-	ret = dma_heap_sysfs_setup();
-	if (ret)
-		return ret;
-
 	ret = alloc_chrdev_region(&dma_heap_devt, 0, NUM_HEAP_MINORS, DEVNAME);
 	if (ret)
-		goto err_chrdev;
+		return ret;
 
 	dma_heap_class = class_create(DEVNAME);
 	if (IS_ERR(dma_heap_class)) {
 		unregister_chrdev_region(dma_heap_devt, NUM_HEAP_MINORS);
-		ret = PTR_ERR(dma_heap_class);
-		goto err_class;
+		return PTR_ERR(dma_heap_class);
 	}
 	dma_heap_class->devnode = dma_heap_devnode;
 
 	return 0;
-
-err_class:
-	unregister_chrdev_region(dma_heap_devt, NUM_HEAP_MINORS);
-err_chrdev:
-	dma_heap_sysfs_teardown();
-	return ret;
 }
 subsys_initcall(dma_heap_init);

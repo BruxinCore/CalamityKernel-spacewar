@@ -16,10 +16,6 @@ DECLARE_HOOK(android_vh_try_to_freeze_todo_unfrozen,
 	TP_PROTO(struct task_struct *p),
 	TP_ARGS(p));
 
-DECLARE_HOOK(android_vh_try_to_freeze_abort,
-	TP_PROTO(unsigned int elapsed_msecs),
-	TP_ARGS(elapsed_msecs));
-
 enum freq_qos_req_type;
 struct freq_qos_request;
 struct freq_constraints;
@@ -32,6 +28,11 @@ DECLARE_HOOK(android_vh_freq_qos_add_request,
 DECLARE_HOOK(android_vh_freq_qos_update_request,
 		TP_PROTO(struct freq_qos_request *req, int value),
 		TP_ARGS(req, value));
+
+DECLARE_RESTRICTED_HOOK(android_rvh_freq_qos_update_request_v2,
+	TP_PROTO(struct freq_qos_request *req, int value, bool *skip),
+	TP_ARGS(req, value, skip),
+	1);
 
 DECLARE_HOOK(android_vh_freq_qos_remove_request,
 		TP_PROTO(struct freq_qos_request *req),

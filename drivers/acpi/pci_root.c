@@ -294,20 +294,20 @@ struct acpi_pci_root *acpi_pci_find_root(acpi_handle handle)
 EXPORT_SYMBOL_GPL(acpi_pci_find_root);
 
 /**
- * acpi_dev_get_pci_dev - Get a struct pci_dev for a given ACPI device
- * @adev: Target ACPI device.
+ * acpi_get_pci_dev - convert ACPI CA handle to struct pci_dev
+ * @handle: the handle in question
  *
- * Find the PCI device associated with @adev, if any, and bump up its reference
- * counter.
+ * Given an ACPI CA handle, the desired PCI device is located in the
+ * list of PCI devices.
  *
- * Callers are responsible for dropping the PCI device reference obtained by
- * this function.
- *
- * Return: The struct pci_dev pointer of a reference-counted PCI device on
- * success or NULL on failure.
+ * If the device is found, its reference count is increased and this
+ * function returns a pointer to its data structure.  The caller must
+ * decrement the reference count by calling pci_dev_put().
+ * If no device is found, %NULL is returned.
  */
-struct pci_dev *acpi_dev_get_pci_dev(struct acpi_device *adev)
+struct pci_dev *acpi_get_pci_dev(acpi_handle handle)
 {
+	struct acpi_device *adev = acpi_fetch_acpi_dev(handle);
 	struct acpi_device_physical_node *pn;
 	struct pci_dev *pci_dev = NULL;
 
@@ -328,7 +328,7 @@ struct pci_dev *acpi_dev_get_pci_dev(struct acpi_device *adev)
 
 	return pci_dev;
 }
-EXPORT_SYMBOL_GPL(acpi_dev_get_pci_dev);
+EXPORT_SYMBOL_GPL(acpi_get_pci_dev);
 
 /**
  * acpi_pci_osc_control_set - Request control of PCI root _OSC features.
@@ -689,8 +689,8 @@ static int acpi_pci_root_add(struct acpi_device *device,
 
 	root->device = device;
 	root->segment = segment & 0xFFFF;
-	strcpy(acpi_device_name(device), ACPI_PCI_ROOT_DEVICE_NAME);
-	strcpy(acpi_device_class(device), ACPI_PCI_ROOT_CLASS);
+	strscpy(acpi_device_name(device), ACPI_PCI_ROOT_DEVICE_NAME);
+	strscpy(acpi_device_class(device), ACPI_PCI_ROOT_CLASS);
 	device->driver_data = root;
 
 	if (hotadd && dmar_device_add(handle)) {
@@ -863,7 +863,7 @@ next:
 	}
 }
 
-static void acpi_pci_root_remap_iospace(struct fwnode_handle *fwnode,
+static void acpi_pci_root_remap_iospace(const struct fwnode_handle *fwnode,
 			struct resource_entry *entry)
 {
 #ifdef PCI_IOBASE

@@ -14,6 +14,7 @@
 #include <nvhe/early_alloc.h>
 #include <nvhe/ffa.h>
 #include <nvhe/gfp.h>
+#include <nvhe/iommu.h>
 #include <nvhe/memory.h>
 #include <nvhe/mem_protect.h>
 #include <nvhe/mm.h>
@@ -26,21 +27,28 @@ unsigned long hyp_nr_cpus;
 
 phys_addr_t pvmfw_base;
 phys_addr_t pvmfw_size;
+/* See kvm_iommu_pages() */
+#ifdef CONFIG_IOMMU_POOL_PAGES
+size_t hyp_kvm_iommu_pages = CONFIG_IOMMU_POOL_PAGES;
+#else
+size_t hyp_kvm_iommu_pages;
+#endif
 
 #define hyp_percpu_size ((unsigned long)__per_cpu_end - \
 			 (unsigned long)__per_cpu_start)
 
 u64 hyp_lm_size_mb;
-u64 kvm_ffa_spm_nr_pages = KVM_FFA_SPM_HANDLE_NR_PAGES;
 
 static void *vmemmap_base;
 static void *vm_table_base;
 static void *hyp_pgt_base;
 static void *host_s2_pgt_base;
+static void *host_s2_mmio_base;
 static void *selftest_base;
 static void *ffa_proxy_pages;
 static struct kvm_pgtable_mm_ops pkvm_pgtable_mm_ops;
 static struct hyp_pool hpool;
+static void *iommu_base;
 
 static int divide_memory_pool(void *virt, unsigned long size)
 {
@@ -69,8 +77,17 @@ static int divide_memory_pool(void *virt, unsigned long size)
 		return -ENOMEM;
 
 	nr_pages = host_s2_pgtable_pages();
-	host_s2_pgt_base = hyp_early_alloc_contig(nr_pages);
-	if (!host_s2_pgt_base)
+	if (host_s2_cma_size) {
+		host_s2_pgt_base = hyp_phys_to_virt(host_s2_cma_base);
+	} else {
+		host_s2_pgt_base = hyp_early_alloc_contig(nr_pages);
+		if (!host_s2_pgt_base)
+			return -ENOMEM;
+	}
+
+	nr_pages = host_s2_mmio_pgtable_pages();
+	host_s2_mmio_base = hyp_early_alloc_contig(nr_pages);
+	if (!host_s2_mmio_base)
 		return -ENOMEM;
 
 	nr_pages = hyp_ffa_proxy_pages();
@@ -81,6 +98,12 @@ static int divide_memory_pool(void *virt, unsigned long size)
 	hyp_ppages = hyp_early_alloc_contig(1);
 	if (!hyp_ppages)
 		return -ENOMEM;
+
+	if (hyp_kvm_iommu_pages) {
+		iommu_base = hyp_early_alloc_contig(hyp_kvm_iommu_pages);
+		if (!iommu_base)
+			return -ENOMEM;
+	}
 
 	return 0;
 }
@@ -189,6 +212,18 @@ static int recreate_hyp_mappings(phys_addr_t phys, unsigned long size,
 	if (ret)
 		return ret;
 
+	/*
+	 * We start with the entire pool mapped. Post de-privilege, the host will be able to reclaim
+	 * unused memory
+	 */
+	if (host_s2_cma_size) {
+		ret = pkvm_create_mappings(hyp_phys_to_virt(host_s2_cma_base),
+					   hyp_phys_to_virt(host_s2_cma_base + host_s2_cma_size),
+					   PAGE_HYP);
+		if (ret)
+			return ret;
+	}
+
 	return 0;
 }
 
@@ -224,7 +259,9 @@ static int fix_host_ownership_walker(const struct kvm_pgtable_visit_ctx *ctx,
 				     enum kvm_pgtable_walk_flags visit)
 {
 	enum pkvm_page_state state;
+	struct hyp_page *page;
 	phys_addr_t phys;
+	enum kvm_pgtable_prot prot;
 
 	if (!kvm_pte_valid(ctx->old))
 		return 0;
@@ -236,19 +273,32 @@ static int fix_host_ownership_walker(const struct kvm_pgtable_visit_ctx *ctx,
 	if (!addr_is_memory(phys))
 		return -EINVAL;
 
+	page = hyp_phys_to_page(phys);
+
 	/*
 	 * Adjust the host stage-2 mappings to match the ownership attributes
-	 * configured in the hypervisor stage-1.
+	 * configured in the hypervisor stage-1, and make sure to propagate them
+	 * to the hyp_vmemmap state.
 	 */
-	state = pkvm_getstate(kvm_pgtable_hyp_pte_prot(ctx->old));
+	prot = kvm_pgtable_hyp_pte_prot(ctx->old);
+	state = pkvm_getstate(prot);
 	switch (state) {
 	case PKVM_PAGE_OWNED:
-		return host_stage2_set_owner_locked(phys, PAGE_SIZE, PKVM_ID_HYP);
+		set_hyp_state(page, PKVM_PAGE_OWNED);
+		/* hyp text is RO in the host stage-2 to be inspected on panic. */
+		if (addr_is_hyp_text(phys)) {
+			set_host_state(page, PKVM_NOPAGE);
+			return host_stage2_idmap_locked(phys, PAGE_SIZE, KVM_PGTABLE_PROT_R, true);
+		} else {
+			return host_stage2_set_owner_locked(phys, PAGE_SIZE, PKVM_ID_HYP);
+		}
 	case PKVM_PAGE_SHARED_OWNED:
-		hyp_phys_to_page(phys)->host_state = PKVM_PAGE_SHARED_BORROWED;
+		set_hyp_state(page, PKVM_PAGE_SHARED_OWNED);
+		set_host_state(page, PKVM_PAGE_SHARED_BORROWED);
 		break;
 	case PKVM_PAGE_SHARED_BORROWED:
-		hyp_phys_to_page(phys)->host_state = PKVM_PAGE_SHARED_OWNED;
+		set_hyp_state(page, PKVM_PAGE_SHARED_BORROWED);
+		set_host_state(page, PKVM_PAGE_SHARED_OWNED);
 		break;
 	default:
 		return -EINVAL;
@@ -343,24 +393,11 @@ static int unmap_protected_regions(void)
 
 	for (i = 0; i < pkvm_moveable_regs_nr; i++) {
 		reg = &pkvm_moveable_regs[i];
-
-		switch (reg->type) {
-		case PKVM_MREG_PROTECTED_RANGE:
-			ret = host_stage2_set_owner_locked(
-				reg->start, reg->size, PKVM_ID_PROTECTED);
-			break;
-		case PKVM_MREG_EMULATE_MMIO:
-			ret = ___pkvm_host_donate_hyp_prot(
-				reg->start >> PAGE_SHIFT,
-				reg->size >> PAGE_SHIFT, true, PAGE_HYP_DEVICE);
-
-			if (reg->cb)
-				reg->cb = kern_hyp_va(reg->cb);
-			break;
-		default:
+		if (reg->type != PKVM_MREG_PROTECTED_RANGE)
 			continue;
-		}
 
+		ret = host_stage2_set_owner_locked(reg->start, reg->size,
+						   PKVM_ID_PROTECTED);
 		if (ret)
 			return ret;
 	}
@@ -382,7 +419,7 @@ void __noreturn __pkvm_init_finalise(void)
 	if (ret)
 		goto out;
 
-	ret = kvm_host_prepare_stage2(host_s2_pgt_base);
+	ret = kvm_host_prepare_stage2(host_s2_pgt_base, host_s2_mmio_base);
 	if (ret)
 		goto out;
 
@@ -404,15 +441,21 @@ void __noreturn __pkvm_init_finalise(void)
 	if (ret)
 		goto out;
 
+	hyp_ftrace_setup_core();
+
 	ret = pkvm_timer_init();
 	if (ret)
 		goto out;
 
-	hyp_ftrace_setup_core();
-
 	ret = fix_host_ownership();
 	if (ret)
 		goto out;
+
+	ret = pkvm_check_host_ownership();
+	if (ret)
+		goto out;
+
+	make_host_stage2_reclaimable();
 
 	ret = unmap_protected_regions();
 	if (ret)
@@ -422,7 +465,7 @@ void __noreturn __pkvm_init_finalise(void)
 	if (ret)
 		goto out;
 
-	ret = fix_host_ownership();
+	ret = kvm_iommu_init(iommu_base, hyp_kvm_iommu_pages);
 	if (ret)
 		goto out;
 

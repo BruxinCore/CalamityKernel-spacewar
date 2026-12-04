@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 
-// Copyright (C) 2024 Google LLC.
+// Copyright (C) 2025 Google LLC.
 
 use kernel::{page::PAGE_SIZE, prelude::*, seq_file::SeqFile, task::Pid};
 
@@ -89,7 +89,7 @@ impl FreedRange {
     fn interior_pages(offset: usize, size: usize) -> FreedRange {
         FreedRange {
             // Divide round up
-            start_page_idx: (offset + (PAGE_SIZE - 1)) / PAGE_SIZE,
+            start_page_idx: offset.div_ceil(PAGE_SIZE),
             // Divide round down
             end_page_idx: (offset + size) / PAGE_SIZE,
         }

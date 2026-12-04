@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0
 
-// Copyright (C) 2024 Google LLC.
+// Copyright (C) 2025 Google LLC.
 
-use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use kernel::{
     net::netlink::GENLMSG_DEFAULT_SIZE,
     prelude::*,
     seq_file::SeqFile,
     seq_print,
     str::BStr,
+    sync::atomic::{ordering::Relaxed, Atomic, AtomicFlag},
     sync::{Arc, SetOnce, SpinLock},
     task::{Kuid, Pid},
-    time::{ktime_ms_delta, Ktime},
+    time::{Instant, Monotonic},
     types::ScopeGuard,
-    uaccess::UserPtr,
 };
 
 use crate::{
@@ -89,7 +88,7 @@ impl TransactionLogEntry {
         } else {
             CallType::Call
         };
-        let name_bytes = ctx.name.as_bytes();
+        let name_bytes = ctx.name.to_bytes();
         let mut context_name = [0u8; 16];
         let len = usize::min(name_bytes.len(), context_name.len());
         context_name[..len].copy_from_slice(&name_bytes[..len]);
@@ -126,21 +125,21 @@ struct TransactionLogSlot {
 }
 
 pub(crate) struct TransactionLog {
-    cur: AtomicUsize,
+    cur: Atomic<usize>,
     entries: SetOnce<Pin<KBox<[TransactionLogSlot; LOG_SIZE]>>>,
 }
 
 impl TransactionLog {
     const fn new() -> Self {
         Self {
-            cur: AtomicUsize::new(0),
+            cur: Atomic::new(0),
             entries: SetOnce::new(),
         }
     }
 
     pub(crate) fn init(&self) -> Result {
         let entries = KBox::pin_init(
-            kernel::init::pin_init_array_from_fn(|_| {
+            pin_init::pin_init_array_from_fn(|_| {
                 pin_init!(TransactionLogSlot {
                     entry <- kernel::new_spinlock!(
                         TransactionLogEntry::empty(),
@@ -158,7 +157,7 @@ impl TransactionLog {
         let Some(entries) = self.entries.as_ref() else {
             return;
         };
-        let idx = self.cur.fetch_add(1, Ordering::Relaxed) % LOG_SIZE;
+        let idx = self.cur.fetch_add(1, Relaxed) % LOG_SIZE;
         let mut slot = entries[idx].entry.lock();
         // Avoid overwriting a newer entry if the ring buffer wraps around between `fetch_add` and
         // acquiring the lock.
@@ -173,7 +172,7 @@ impl TransactionLog {
         let Some(entries) = self.entries.as_ref() else {
             return;
         };
-        let cur = self.cur.load(Ordering::Relaxed);
+        let cur = self.cur.load(Relaxed);
         for i in 0..LOG_SIZE {
             let idx = cur.wrapping_add(i) % LOG_SIZE;
             let entry = *entries[idx].entry.lock();
@@ -189,7 +188,7 @@ impl TransactionLog {
                 Ok(cstr) => BStr::from_bytes(cstr.to_bytes()),
                 Err(_) => BStr::from_bytes(&entry.context_name),
             };
-            let return_error_line: &dyn core::fmt::Display = match &entry.return_error_line {
+            let return_error_line: &dyn kernel::fmt::Display = match &entry.return_error_line {
                 Some(line) => line,
                 None => &0,
             };
@@ -236,6 +235,9 @@ pub(crate) struct TransactionInfo {
     pub(crate) is_reply: bool,
     pub(crate) debug_id: usize,
 }
+
+// SAFETY: All fields of `TransactionInfo` can be safely zero-initialized.
+unsafe impl Zeroable for TransactionInfo {}
 
 impl TransactionInfo {
     #[inline]
@@ -314,11 +316,7 @@ pub(crate) struct Transaction {
     pub(crate) to: Arc<Process>,
     #[pin]
     allocation: SpinLock<Option<Allocation>>,
-    is_outstanding: AtomicBool,
-    set_priority_called: AtomicBool,
-    priority: BinderPriority,
-    #[pin]
-    saved_priority: SpinLock<BinderPriority>,
+    is_outstanding: Atomic<bool>,
     code: u32,
     pub(crate) flags: u32,
     data_size: usize,
@@ -326,7 +324,11 @@ pub(crate) struct Transaction {
     data_address: usize,
     sender_euid: Kuid,
     txn_security_ctx_off: Option<usize>,
-    start_time: Ktime,
+    start_time: Instant<Monotonic>,
+    set_priority_called: AtomicFlag,
+    priority: BinderPriority,
+    #[pin]
+    saved_priority: SpinLock<BinderPriority>,
 }
 
 kernel::list::impl_list_arc_safe! {
@@ -387,12 +389,15 @@ impl Transaction {
             offsets_size: info.offsets_size,
             data_address,
             allocation <- kernel::new_spinlock!(Some(alloc.success()), "Transaction::new"),
-            is_outstanding: AtomicBool::new(false),
-            priority,
-            saved_priority <- kernel::new_spinlock!(BinderPriority::default(), "Transaction::saved_priority"),
-            set_priority_called: AtomicBool::new(false),
+            is_outstanding: Atomic::new(false),
             txn_security_ctx_off,
-            start_time: Ktime::ktime_get(),
+            start_time: Instant::now(),
+            priority,
+            saved_priority <- kernel::new_spinlock!(
+                BinderPriority::default(),
+                "Transaction::saved_priority"
+            ),
+            set_priority_called: AtomicFlag::new(false),
         }))?)
     }
 
@@ -420,12 +425,15 @@ impl Transaction {
             offsets_size: info.offsets_size,
             data_address: alloc.ptr,
             allocation <- kernel::new_spinlock!(Some(alloc.success()), "Transaction::new"),
-            is_outstanding: AtomicBool::new(false),
-            priority: BinderPriority::default(),
-            saved_priority <- kernel::new_spinlock!(BinderPriority::default(), "Transaction::saved_priority"),
-            set_priority_called: AtomicBool::new(false),
+            is_outstanding: Atomic::new(false),
             txn_security_ctx_off: None,
-            start_time: Ktime::ktime_get(),
+            start_time: Instant::now(),
+            priority: BinderPriority::default(),
+            saved_priority <- kernel::new_spinlock!(
+                BinderPriority::default(),
+                "Transaction::saved_priority"
+            ),
+            set_priority_called: AtomicFlag::new(false),
         }))?)
     }
 
@@ -433,7 +441,7 @@ impl Transaction {
     pub(crate) fn debug_print_inner(&self, m: &SeqFile, prefix: &str) {
         seq_print!(
             m,
-            "{}{}: from {}:{} to {} code {:x} flags {:x} pri {}:{} elapsed {}ms",
+            "{}{}: from {}:{} to {} code {:x} flags {:x} elapsed {}ms",
             prefix,
             self.debug_id,
             self.from.process.task.pid(),
@@ -441,9 +449,7 @@ impl Transaction {
             self.to.task.pid(),
             self.code,
             self.flags,
-            self.priority.sched_policy,
-            self.priority.prio,
-            ktime_ms_delta(Ktime::ktime_get(), self.start_time),
+            self.start_time.elapsed().as_millis(),
         );
         if let Some(target_node) = &self.target_node {
             seq_print!(m, " node {}", target_node.debug_id);
@@ -498,8 +504,8 @@ impl Transaction {
 
     pub(crate) fn set_outstanding(&self, to_process: &mut ProcessInner) {
         // No race because this method is only called once.
-        if !self.is_outstanding.load(Ordering::Relaxed) {
-            self.is_outstanding.store(true, Ordering::Relaxed);
+        if !self.is_outstanding.load(Relaxed) {
+            self.is_outstanding.store(true, Relaxed);
             to_process.add_outstanding_txn();
         }
     }
@@ -510,8 +516,8 @@ impl Transaction {
         // destructor, which is guaranteed to not race with any other operations on the
         // transaction. It also cannot race with `set_outstanding`, since submission happens
         // before delivery.
-        if self.is_outstanding.load(Ordering::Relaxed) {
-            self.is_outstanding.store(false, Ordering::Relaxed);
+        if self.is_outstanding.load(Relaxed) {
+            self.is_outstanding.store(false, Relaxed);
             self.to.drop_outstanding_txn();
         }
     }
@@ -770,7 +776,7 @@ impl DeliverToRead for Transaction {
         };
 
         // We only need to do this once.
-        if self.set_priority_called.swap(true, Ordering::Relaxed) {
+        if self.set_priority_called.xchg(true, Relaxed) {
             return;
         }
 

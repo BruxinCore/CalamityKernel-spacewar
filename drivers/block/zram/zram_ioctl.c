@@ -85,7 +85,33 @@ static int zram_process_walker(pmd_t *pmd, unsigned long start,
 		if (!is_swap_pte(pte))
 			continue;
 
+		/*
+		 * We hold pte_offset_map_lock() to take an atomic snapshot of
+		 * the PTE into a local variable. Once we release the lock via
+		 * pte_unmap_unlock(), the actual page table entry may change
+		 * immediately (e.g., the process exits or drops the page).
+		 *
+		 * This means our local 'pte' variable might technically
+		 * contain stale data while we continue to process it. However,
+		 * this is safe because:
+		 *
+		 * 1. If the page was modified (touched, freed or overwritten),
+		 *    it will clear the ZRAM_PP_SLOT flag for that entry.
+		 * 2. We rely on the ZRAM_PP_SLOT flag as a gatekeeper:
+		 * - scan_slots_for_writeback() checks this flag before marking
+		 *   a slot for writeback.
+		 * - zram_writeback_slots() performs a double-check of this
+		 *   flag just before writing.
+		 * 3. zram->pp_in_progress also ensures the ZRAM_PP_SLOT flag
+		 *    won't be set again since we don't allow concurrent
+		 *    post-processing.
+		 *
+		 * Therefore, even if the PTE changes and our local variable is
+		 * stale, the missing ZRAM_PP_SLOT flag will prevent us from
+		 * writing back invalid or freed data.
+		 */
 		entry = pte_to_swp_entry(pte);
+
 		if (unlikely(non_swap_entry(entry)))
 			continue;
 
@@ -102,6 +128,9 @@ static int zram_process_walker(pmd_t *pmd, unsigned long start,
 			goto unlock_swap_device;
 
 		if (cmd == ZRAM_ANDROID_IOC_PROCESS_RANGE_WRITEBACK) {
+			if (swp_swapcount(entry) > 1)
+				goto unlock_swap_device;
+
 			/* Use PAGE_WRITEBACK for single index */
 			scan_slots_for_writeback(zram, 0, index, index+1,
 						 pp_ctl);

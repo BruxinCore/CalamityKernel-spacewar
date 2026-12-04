@@ -14,8 +14,13 @@
 #include <asm/kvm_hyp.h>
 #include <asm/kvm_mmu.h>
 
-static void __debug_save_spe(u64 *pmscr_el1, u64 *pmblimitr_el1)
+static void __debug_save_spe(void)
 {
+	u64 *pmscr_el1, *pmblimitr_el1;
+
+	pmscr_el1 = host_data_ptr(host_debug_state.pmscr_el1);
+	pmblimitr_el1 = host_data_ptr(host_debug_state.pmblimitr_el1);
+
 	/*
 	 * At this point, we know that this CPU implements
 	 * SPE and is available to the host.
@@ -39,8 +44,10 @@ static void __debug_save_spe(u64 *pmscr_el1, u64 *pmblimitr_el1)
 	isb();
 }
 
-static void __debug_restore_spe(u64 pmscr_el1, u64 pmblimitr_el1)
+static void __debug_restore_spe(void)
 {
+	u64 pmblimitr_el1 = *host_data_ptr(host_debug_state.pmblimitr_el1);
+
 	if (!(pmblimitr_el1 & BIT(PMBLIMITR_EL1_E_SHIFT)))
 		return;
 
@@ -52,20 +59,29 @@ static void __debug_restore_spe(u64 pmscr_el1, u64 pmblimitr_el1)
 	isb();
 
 	/* Re-enable data generation */
-	write_sysreg_el1(pmscr_el1, SYS_PMSCR);
+	write_sysreg_el1(*host_data_ptr(host_debug_state.pmscr_el1), SYS_PMSCR);
 }
 
-static void __debug_save_trace(u64 *trfcr_el1, u64 *trblimitr_el1)
+static void __trace_do_switch(u64 *saved_trfcr, u64 new_trfcr)
 {
-	/*
-	 * Prohibit trace generation while we are in guest.
-	 * Since access to TRFCR_EL1 is trapped, the guest can't
-	 * modify the filtering set by the host.
-	 */
-	*trfcr_el1 = read_sysreg_el1(SYS_TRFCR);
-	write_sysreg_el1(0, SYS_TRFCR);
+	*saved_trfcr = read_sysreg_el1(SYS_TRFCR);
+	write_sysreg_el1(new_trfcr, SYS_TRFCR);
+}
 
-	/* Check if the TRBE is enabled */
+static void __trace_drain_and_disable(void)
+{
+	u64 *trblimitr_el1 = host_data_ptr(host_debug_state.trblimitr_el1);
+
+	*trblimitr_el1 = 0;
+
+	if (is_protected_kvm_enabled()) {
+		if (!host_data_test_flag(HAS_TRBE))
+			return;
+	} else {
+		if (!host_data_test_flag(TRBE_ENABLED))
+			return;
+	}
+
 	*trblimitr_el1 = read_sysreg_s(SYS_TRBLIMITR_EL1);
 	if (*trblimitr_el1 & TRBLIMITR_EL1_E) {
 		/*
@@ -104,8 +120,27 @@ static void __debug_save_trace(u64 *trfcr_el1, u64 *trblimitr_el1)
 	}
 }
 
-static void __debug_restore_trace(u64 trfcr_el1, u64 trblimitr_el1)
+static bool __trace_needs_switch(void)
 {
+	return host_data_test_flag(TRBE_ENABLED) ||
+	       host_data_test_flag(EL1_TRACING_CONFIGURED);
+}
+
+static void __trace_switch_to_guest(void)
+{
+	/* Unsupported with TRBE so disable */
+	if (host_data_test_flag(TRBE_ENABLED))
+		*host_data_ptr(trfcr_while_in_guest) = 0;
+
+	__trace_do_switch(host_data_ptr(host_debug_state.trfcr_el1),
+			  *host_data_ptr(trfcr_while_in_guest));
+	__trace_drain_and_disable();
+}
+
+static void __trace_switch_to_host(void)
+{
+	u64 trblimitr_el1 = *host_data_ptr(host_debug_state.trblimitr_el1);
+
 	if (trblimitr_el1 & TRBLIMITR_EL1_E) {
 		/* Re-enable the Trace Buffer Unit for the host. */
 		write_sysreg_s(trblimitr_el1, SYS_TRBLIMITR_EL1);
@@ -119,34 +154,52 @@ static void __debug_restore_trace(u64 trfcr_el1, u64 trblimitr_el1)
 		}
 	}
 
-	/* Restore trace filter controls */
-	write_sysreg_el1(trfcr_el1, SYS_TRFCR);
+	__trace_do_switch(host_data_ptr(trfcr_while_in_guest),
+			  *host_data_ptr(host_debug_state.trfcr_el1));
+}
+
+static void __debug_save_brbe(void)
+{
+	u64 *brbcr_el1 = host_data_ptr(host_debug_state.brbcr_el1);
+
+	*brbcr_el1 = 0;
+
+	/* Check if the BRBE is enabled */
+	if (!(read_sysreg_el1(SYS_BRBCR) & (BRBCR_ELx_E0BRE | BRBCR_ELx_ExBRE)))
+		return;
+
+	/*
+	 * Prohibit branch record generation while we are in guest.
+	 * Since access to BRBCR_EL1 is trapped, the guest can't
+	 * modify the filtering set by the host.
+	 */
+	*brbcr_el1 = read_sysreg_el1(SYS_BRBCR);
+	write_sysreg_el1(0, SYS_BRBCR);
+}
+
+static void __debug_restore_brbe(void)
+{
+	u64 brbcr_el1 = *host_data_ptr(host_debug_state.brbcr_el1);
+
+	if (!brbcr_el1)
+		return;
+
+	/* Restore BRBE controls */
+	write_sysreg_el1(brbcr_el1, SYS_BRBCR);
 }
 
 void __debug_save_host_buffers_nvhe(struct kvm_vcpu *vcpu)
 {
-	bool save_spe, save_trbe;
-
-	if (is_protected_kvm_enabled()) {
-		u64 dfr0 = read_sysreg(id_aa64dfr0_el1);
-
-		save_spe = FIELD_GET(ID_AA64DFR0_EL1_PMSVer, dfr0) &&
-			   !(read_sysreg_s(SYS_PMBIDR_EL1) & PMBIDR_EL1_P);
-		save_trbe = FIELD_GET(ID_AA64DFR0_EL1_TraceBuffer, dfr0) &&
-			    !(read_sysreg_s(SYS_TRBIDR_EL1) & TRBIDR_EL1_P);
-	} else {
-		save_spe = vcpu_get_flag(vcpu, DEBUG_STATE_SAVE_SPE);
-		save_trbe = vcpu_get_flag(vcpu, DEBUG_STATE_SAVE_TRBE);
-	}
-
 	/* Disable and flush SPE data generation */
-	if (save_spe)
-		__debug_save_spe(host_data_ptr(host_debug_state.pmscr_el1),
-				 host_data_ptr(host_debug_state.pmblimitr_el1));
-	/* Disable and flush Self-Hosted Trace generation */
-	if (save_trbe)
-		__debug_save_trace(host_data_ptr(host_debug_state.trfcr_el1),
-				   host_data_ptr(host_debug_state.trblimitr_el1));
+	if (host_data_test_flag(HAS_SPE))
+		__debug_save_spe();
+
+	/* Disable BRBE branch records */
+	if (host_data_test_flag(HAS_BRBE))
+		__debug_save_brbe();
+
+	if (__trace_needs_switch())
+		__trace_switch_to_guest();
 }
 
 void __debug_switch_to_guest(struct kvm_vcpu *vcpu)
@@ -156,35 +209,15 @@ void __debug_switch_to_guest(struct kvm_vcpu *vcpu)
 
 void __debug_restore_host_buffers_nvhe(struct kvm_vcpu *vcpu)
 {
-	bool restore_spe, restore_trbe;
-
-	if (is_protected_kvm_enabled()) {
-		u64 dfr0 = read_sysreg(id_aa64dfr0_el1);
-
-		restore_spe = FIELD_GET(ID_AA64DFR0_EL1_PMSVer, dfr0) &&
-			      !(read_sysreg_s(SYS_PMBIDR_EL1) & PMBIDR_EL1_P);
-		restore_trbe = FIELD_GET(ID_AA64DFR0_EL1_TraceBuffer, dfr0) &&
-			       !(read_sysreg_s(SYS_TRBIDR_EL1) & TRBIDR_EL1_P);
-	} else {
-		restore_spe = vcpu_get_flag(vcpu, DEBUG_STATE_SAVE_SPE);
-		restore_trbe = vcpu_get_flag(vcpu, DEBUG_STATE_SAVE_TRBE);
-	}
-
-	if (restore_spe)
-		__debug_restore_spe(
-			*host_data_ptr(host_debug_state.pmscr_el1),
-			*host_data_ptr(host_debug_state.pmblimitr_el1));
-	if (restore_trbe)
-		__debug_restore_trace(*host_data_ptr(host_debug_state.trfcr_el1),
-				      *host_data_ptr(host_debug_state.trblimitr_el1));
+	if (host_data_test_flag(HAS_SPE))
+		__debug_restore_spe();
+	if (host_data_test_flag(HAS_BRBE))
+		__debug_restore_brbe();
+	if (__trace_needs_switch())
+		__trace_switch_to_host();
 }
 
 void __debug_switch_to_host(struct kvm_vcpu *vcpu)
 {
 	__debug_switch_to_host_common(vcpu);
-}
-
-u64 __kvm_get_mdcr_el2(void)
-{
-	return read_sysreg(mdcr_el2);
 }

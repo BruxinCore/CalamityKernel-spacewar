@@ -17,13 +17,14 @@ extern const struct pkvm_module_ops module_ops;
 int hyp_create_fixmap(void);
 void *hyp_fixmap_map(phys_addr_t phys);
 void hyp_fixmap_unmap(void);
-void *hyp_fixblock_map(phys_addr_t phys);
+void *hyp_fixblock_map(phys_addr_t phys, size_t *size);
 void hyp_fixblock_unmap(void);
-void hyp_poison_page(phys_addr_t phys, size_t page_size);
+void hyp_poison_page(phys_addr_t phys, size_t size);
 
 int hyp_create_idmap(u32 hyp_va_bits);
 int hyp_map_vectors(void);
 int hyp_back_vmemmap(phys_addr_t back);
+int __pkvm_cpu_set_vector(enum arm64_hyp_spectre_vector slot, int cpu);
 int pkvm_cpu_set_vector(enum arm64_hyp_spectre_vector slot);
 int pkvm_create_mappings(void *from, void *to, enum kvm_pgtable_prot prot);
 int pkvm_create_mappings_locked(void *from, void *to, enum kvm_pgtable_prot prot);
@@ -31,6 +32,7 @@ int __pkvm_create_private_mapping(phys_addr_t phys, size_t size,
 				  enum kvm_pgtable_prot prot,
 				  unsigned long *haddr);
 int pkvm_create_stack(phys_addr_t phys, unsigned long *haddr);
+int pkvm_check_host_ownership(void);
 int pkvm_alloc_private_va_range(size_t size, unsigned long *haddr);
 void pkvm_remove_mappings(void *from, void *to);
 unsigned long pkvm_remove_mappings_locked(void *from, void *to);
@@ -41,11 +43,10 @@ int __pkvm_map_module_pages(u64 pfn, void *va, u64 nr_pages, enum kvm_pgtable_pr
 			    bool is_protected);
 int __pkvm_unmap_module_pages(u64 pfn, void *va, u64 nr_pages);
 void *__pkvm_alloc_module_va(u64 nr_pages);
-int pkvm_remap_range(void *va, int nr_pages, bool nc);
 #ifdef CONFIG_PKVM_STRICT_CHECKS
 void assert_in_mod_range(unsigned long addr, size_t size);
 #else
 static inline void assert_in_mod_range(unsigned long addr, size_t size) { }
 #endif /* CONFIG_PKVM_STRICT_CHECKS */
-void *admit_host_page(void *arg, unsigned long order);
+
 #endif /* __KVM_HYP_MM_H */

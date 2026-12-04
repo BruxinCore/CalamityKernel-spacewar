@@ -17,11 +17,17 @@ DECLARE_HOOK(android_vh_alter_futex_plist_add,
 		 struct plist_head *head,
 		 bool *already_on_hb),
 	TP_ARGS(node, head, already_on_hb));
+
+DECLARE_HOOK(android_vh_futex_sleep_start,
+	TP_PROTO(struct task_struct *p),
+	TP_ARGS(p));
+
 DECLARE_HOOK(android_vh_do_futex,
-	TP_PROTO(int cmd,
+	TP_PROTO(u32 __user *uaddr,
+		 int cmd,
 		 unsigned int *flags,
 		 u32 __user *uaddr2),
-	TP_ARGS(cmd, flags, uaddr2));
+	TP_ARGS(uaddr, cmd, flags, uaddr2));
 DECLARE_HOOK(android_vh_futex_wait_start,
 	TP_PROTO(unsigned int flags,
 		 u32 bitset),
@@ -46,10 +52,6 @@ DECLARE_HOOK(android_vh_futex_wait_queue_start,
 		 unsigned int flags,
 		 u32 bitset),
 	TP_ARGS(uaddr, flags, bitset));
-DECLARE_HOOK(android_vh_futex_sleep_start,
-	TP_PROTO(struct task_struct *p),
-	TP_ARGS(p));
-
 #endif /* _TRACE_HOOK_FUTEX_H */
 /* This part must be outside protection */
 #include <trace/define_trace.h>

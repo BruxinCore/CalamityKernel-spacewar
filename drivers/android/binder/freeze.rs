@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 
-// Copyright (C) 2024 Google LLC.
+// Copyright (C) 2025 Google LLC.
 
 use kernel::{
     alloc::AllocError,
@@ -107,7 +107,7 @@ impl DeliverToRead for FreezeMessage {
             return Ok(true);
         }
         if freeze.is_clearing {
-            assert_eq!(freeze.num_cleared_duplicates, 0);
+            kernel::warn_on!(freeze.num_cleared_duplicates != 0);
             if freeze.num_pending_duplicates > 0 {
                 // The primary freeze listener was deleted, so convert a pending duplicate back
                 // into the primary one.
@@ -149,7 +149,6 @@ impl DeliverToRead for FreezeMessage {
             self.cookie.0
         );
     }
-    fn on_thread_selected(&self, _thread: &Thread) {}
 
     fn should_sync_wakeup(&self) -> bool {
         false
@@ -377,6 +376,7 @@ impl Process {
     ///
     /// Returns pairs of the remote process listening for notifications and the local node it is
     /// listening on.
+    #[expect(clippy::type_complexity)]
     fn find_freeze_recipients(&self) -> Result<KVVec<(DArc<Node>, Arc<Process>)>, AllocError> {
         // Defined before `inner` to drop after releasing spinlock if `push_within_capacity` fails.
         let mut node_proc_pair;

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * Copyright (c) 2022-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
 #ifndef _GUNYAH_VM_MGR_PRIV_H
@@ -68,21 +68,21 @@ long gunyah_dev_vm_mgr_ioctl(struct gunyah_rm *rm, unsigned int cmd,
  * @mm_s: Userspace tied to this vm
  * @addrspace_ticket: Resource ticket to the capability for guest VM's
  *                    address space
- * @host_private_extent_ticket: Resource ticket to the capability for our
+ * @host_protected_extent_ticket: Resource ticket to the capability for our
  *                              memory extent from which to lend private
  *                              memory to the guest
- * @host_shared_extent_ticket: Resource ticket to the capaiblity for our
+ * @host_unprotected_extent_ticket: Resource ticket to the capaiblity for our
  *                             memory extent from which to share memory
  *                             with the guest. Distinction with
- *                             @host_private_extent_ticket needed for
+ *                             @host_protected_extent_ticket needed for
  *                             current Qualcomm platforms; on non-Qualcomm
  *                             platforms, this is the same capability ID
- * @guest_private_extent_ticket: Resource ticket to the capaiblity for
- *                               the guest's memory extent to lend private
- *                               memory to
- * @guest_shared_extent_ticket: Resource ticket to the capability for
+ * @guest_paged_extent_ticket: Resource ticket to the capaiblity for
+ *                               the guest's memory extent to lend main
+ *                               memory to.
+ * @guest_protected_shared_extent_ticket: Resource ticket to the capability for
  *                              the memory extent that represents
- *                              memory shared with the guest.
+ *                              memory shared with the protected guest.
  * @mmio_handler_root: RB tree of MMIO handlers.
  *                     Entries are &struct gunyah_vm_io_handler
  * @mmio_handler_lock: Serialization of traversing @mmio_handler_root
@@ -120,8 +120,8 @@ struct gunyah_vm {
 	struct rw_semaphore bindings_lock;
 	struct mm_struct *mm_s;
 	struct gunyah_vm_resource_ticket addrspace_ticket,
-		host_private_extent_ticket, host_shared_extent_ticket,
-		guest_private_extent_ticket, guest_shared_extent_ticket;
+		host_protected_extent_ticket, host_unprotected_extent_ticket,
+		guest_paged_extent_ticket, guest_protected_shared_extent_ticket;
 	struct rb_root mmio_handler_root;
 	struct rw_semaphore mmio_handler_lock;
 
@@ -141,6 +141,7 @@ struct gunyah_vm {
 	struct list_head resource_tickets;
 
 	struct device *parent;
+	bool is_protected;
 	enum gunyah_rm_vm_auth_mechanism auth;
 	void *auth_vm_mgr_data;
 	struct gunyah_auth_vm_mgr_ops *auth_vm_mgr_ops;
@@ -171,8 +172,8 @@ static bool folio_mmapped(struct folio *folio)
 	bool ret = false;
 
 	i_mmap_lock_read(mapping);
-	vma_interval_tree_foreach(vma, &mapping->i_mmap, folio_index(folio),
-				  folio_index(folio) + folio_nr_pages(folio)) {
+	vma_interval_tree_foreach(vma, &mapping->i_mmap, folio->index,
+				  folio->index + folio_nr_pages(folio)) {
 		ret = true;
 		break;
 	}
@@ -242,8 +243,6 @@ int gunyah_demand_page(struct gunyah_vm *ghvm, u64 gpa, bool write);
 int gunyah_setup_demand_paging(struct gunyah_vm *ghvm, u64 start_gfn,
 				u64 end_gfn);
 int gunyah_vm_set_protected(struct gunyah_vm *ghvm);
-bool gunyah_vm_is_protected(struct gunyah_vm *ghvm);
-void gunyah_vm_clear_protected(struct gunyah_vm *ghvm);
 #ifdef CONFIG_DMA_CMA
 int gunyah_cma_mem_init(void);
 void gunyah_cma_mem_exit(void);
