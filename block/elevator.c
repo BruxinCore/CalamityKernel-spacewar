@@ -729,7 +729,11 @@ void elv_update_nr_hw_queues(struct request_queue *q,
 void elevator_set_default(struct request_queue *q)
 {
 	struct elv_change_ctx ctx = {
+#ifdef CONFIG_MQ_IOSCHED_SSG
+		.name = "ssg",
+#else
 		.name = "mq-deadline",
+#endif
 		.no_uevent = true,
 	};
 	int err;
@@ -802,6 +806,8 @@ ssize_t elv_iosched_store(struct gendisk *disk, const char *buf,
 	 * queue is the one for the device storing the module file.
 	 */
 	strscpy(elevator_name, buf, sizeof(elevator_name));
+	if (!strcmp(strstrip(elevator_name), "bfq"))
+		strscpy(elevator_name, "ssg", sizeof(elevator_name));
 	ctx.name = strstrip(elevator_name);
 
 	elv_iosched_load_module(ctx.name);
