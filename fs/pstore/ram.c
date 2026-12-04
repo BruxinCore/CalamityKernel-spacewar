@@ -319,6 +319,7 @@ static int notrace ramoops_pstore_write(struct pstore_record *record)
 		if (!cxt->cprz)
 			return -ENOMEM;
 		persistent_ram_write(cxt->cprz, record->buf, record->size);
+		wmb();
 		return 0;
 	} else if (record->type == PSTORE_TYPE_FTRACE) {
 		int zonenum;
