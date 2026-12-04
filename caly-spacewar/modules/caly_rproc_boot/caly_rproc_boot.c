@@ -184,7 +184,7 @@ static size_t kmsg_snap_len;
 static DEFINE_MUTEX(kmsg_lock);
 
 static ssize_t kmsg_read(struct file *filp, struct kobject *kobj,
-			 struct bin_attribute *attr, char *buf,
+			 const struct bin_attribute *attr, char *buf,
 			 loff_t off, size_t count)
 {
 	size_t avail;

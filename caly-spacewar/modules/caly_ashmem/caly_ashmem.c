@@ -163,7 +163,7 @@ static int caly_ashmem_mmap(struct file *file, struct vm_area_struct *vma)
 	}
 
 	vma_set_file(vma, asma->file);
-	ret = call_mmap(asma->file, vma);
+	ret = vfs_mmap(asma->file, vma);
 out:
 	mutex_unlock(&asma->lock);
 	return ret;
