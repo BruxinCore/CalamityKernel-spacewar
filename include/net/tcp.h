@@ -23,6 +23,7 @@
 #include <linux/cache.h>
 #include <linux/percpu.h>
 #include <linux/skbuff.h>
+#include <linux/android_kabi.h>
 #include <linux/kref.h>
 #include <linux/ktime.h>
 #include <linux/indirect_call_wrapper.h>
@@ -1333,6 +1334,62 @@ struct tcp_congestion_ops {
 	void (*release)(struct sock *sk);
 } ____cacheline_aligned_in_smp;
 
+ANDROID_KABI_TYPE_STRING("e#tcp_ca_event",
+	"enumeration_type tcp_ca_event { "
+	"enumerator CA_EVENT_TX_START = 0 , "
+	"enumerator CA_EVENT_CWND_RESTART = 1 , "
+	"enumerator CA_EVENT_COMPLETE_CWR = 2 , "
+	"enumerator CA_EVENT_LOSS = 3 , "
+	"enumerator CA_EVENT_ECN_NO_CE = 4 , "
+	"enumerator CA_EVENT_ECN_IS_CE = 5 "
+	"} byte_size(4)");
+ANDROID_KABI_TYPE_STRING("s#ack_sample",
+	"structure_type ack_sample { "
+	"member t#u32 pkts_acked data_member_location(0) , "
+	"member t#s32 rtt_us data_member_location(4) , "
+	"member t#u32 in_flight data_member_location(8) "
+	"} byte_size(12)");
+ANDROID_KABI_TYPE_STRING("u#tcp_cc_info", "union_type tcp_cc_info { }");
+ANDROID_KABI_TYPE_STRING("s#rate_sample",
+	"structure_type rate_sample { "
+	"member t#u64 prior_mstamp data_member_location(0) , "
+	"member t#u32 prior_delivered data_member_location(8) , "
+	"member t#u32 prior_delivered_ce data_member_location(12) , "
+	"member t#s32 delivered data_member_location(16) , "
+	"member t#s32 delivered_ce data_member_location(20) , "
+	"member base_type long byte_size(8) encoding(5) interval_us data_member_location(24) , "
+	"member t#u32 snd_interval_us data_member_location(32) , "
+	"member t#u32 rcv_interval_us data_member_location(36) , "
+	"member base_type long byte_size(8) encoding(5) rtt_us data_member_location(40) , "
+	"member base_type int byte_size(4) encoding(5) losses data_member_location(48) , "
+	"member t#u32 acked_sacked data_member_location(52) , "
+	"member t#u32 prior_in_flight data_member_location(56) , "
+	"member t#u32 last_end_seq data_member_location(60) , "
+	"member t#bool is_app_limited data_member_location(64) , "
+	"member t#bool is_retrans data_member_location(65) , "
+	"member t#bool is_ack_delayed data_member_location(66) "
+	"} byte_size(72)");
+ANDROID_KABI_TYPE_STRING("s#tcp_congestion_ops",
+	"structure_type tcp_congestion_ops { "
+	"member pointer_type { subroutine_type ( formal_parameter pointer_type { s#sock } ) -> t#u32 } ssthresh data_member_location(0) , "
+	"member pointer_type { subroutine_type ( formal_parameter pointer_type { s#sock } , formal_parameter t#u32 , formal_parameter t#u32 ) -> base_type void } cong_avoid data_member_location(8) , "
+	"member pointer_type { subroutine_type ( formal_parameter pointer_type { s#sock } , formal_parameter t#u8 ) -> base_type void } set_state data_member_location(16) , "
+	"member pointer_type { subroutine_type ( formal_parameter pointer_type { s#sock } , formal_parameter e#tcp_ca_event ) -> base_type void } cwnd_event data_member_location(24) , "
+	"member pointer_type { subroutine_type ( formal_parameter pointer_type { s#sock } , formal_parameter t#u32 ) -> base_type void } in_ack_event data_member_location(32) , "
+	"member pointer_type { subroutine_type ( formal_parameter pointer_type { s#sock } , formal_parameter pointer_type { const_type { s#ack_sample } } ) -> base_type void } pkts_acked data_member_location(40) , "
+	"member pointer_type { subroutine_type ( formal_parameter pointer_type { s#sock } ) -> t#u32 } min_tso_segs data_member_location(48) , "
+	"member pointer_type { subroutine_type ( formal_parameter pointer_type { s#sock } , formal_parameter t#u32 , formal_parameter base_type int byte_size(4) encoding(5) , formal_parameter pointer_type { const_type { s#rate_sample } } ) -> base_type void } cong_control data_member_location(56) , "
+	"member pointer_type { subroutine_type ( formal_parameter pointer_type { s#sock } ) -> t#u32 } undo_cwnd data_member_location(64) , "
+	"member pointer_type { subroutine_type ( formal_parameter pointer_type { s#sock } ) -> t#u32 } sndbuf_expand data_member_location(72) , "
+	"member pointer_type { subroutine_type ( formal_parameter pointer_type { s#sock } , formal_parameter t#u32 , formal_parameter pointer_type { base_type int byte_size(4) encoding(5) } , formal_parameter pointer_type { u#tcp_cc_info } ) -> t#size_t } get_info data_member_location(80) , "
+	"member array_type[16] { base_type char byte_size(1) encoding(8) } name data_member_location(88) , "
+	"member pointer_type { s#module } owner data_member_location(104) , "
+	"member s#list_head list data_member_location(112) , "
+	"member t#u32 key data_member_location(128) , "
+	"member t#u32 flags data_member_location(132) , "
+	"member pointer_type { subroutine_type ( formal_parameter pointer_type { s#sock } ) -> base_type void } init data_member_location(136) , "
+	"member pointer_type { subroutine_type ( formal_parameter pointer_type { s#sock } ) -> base_type void } release data_member_location(144) "
+	"} byte_size(192) alignment(64)");
 
 int tcp_register_congestion_control(struct tcp_congestion_ops *type);
 void tcp_unregister_congestion_control(struct tcp_congestion_ops *type);
