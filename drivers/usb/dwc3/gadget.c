@@ -4114,6 +4114,8 @@ void dwc3_stop_active_transfer(struct dwc3_ep *dep, bool force,
 	 * remove requests attempts to unmap USB request buffers.
 	 */
 
+	if (DWC3_IP_IS(DWC3))
+		force = true;
 	__dwc3_stop_active_transfer(dep, force, interrupt);
 }
 
