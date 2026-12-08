@@ -1,0 +1,53 @@
+--- a/msm/dsi/dsi_display.c
++++ b/msm/dsi/dsi_display.c
+@@ -8805,6 +8805,23 @@ int dsi_display_enable(struct dsi_display *display)
+ 		}
+ 
+ 		display->panel->panel_initialized = true;
++		if (display->config.panel_mode == DSI_OP_CMD_MODE &&
++		    display->panel->cur_mode->priv_info &&
++		    display->panel->cur_mode->priv_info->cmd_sets[DSI_CMD_SET_TIMING_SWITCH].count) {
++			rc = dsi_display_clk_ctrl(display->dsi_clk_handle,
++						  DSI_ALL_CLKS, DSI_CLK_ON);
++			if (!rc) {
++				rc = dsi_panel_switch(display->panel);
++				if (rc)
++					DSI_ERR("[%s] cont splash timing switch failed, rc=%d\n",
++						display->name, rc);
++				else
++					DSI_INFO("[%s] cont splash timing switch applied (%u fps)\n",
++						 display->name,
++						 display->panel->cur_mode->timing.refresh_rate);
++				dsi_display_clk_ctrl(display->dsi_clk_handle,
++						     DSI_ALL_CLKS, DSI_CLK_OFF);
++			}
++		}
+ 		DSI_DEBUG("cont splash enabled, display enable not required\n");
+ 		dsi_display_panel_id_notification(display);
+ 
+--- a/msm/sde/sde_encoder_phys_cmd.c
++++ b/msm/sde/sde_encoder_phys_cmd.c
+@@ -1641,8 +1641,21 @@ static void sde_encoder_phys_cmd_enable(struct sde_encoder_phys *phys_enc)
+ 	SDE_DEBUG_CMDENC(cmd_enc, "pp %d\n", phys_enc->hw_pp->idx - PINGPONG_0);
+ 
+ 	if (phys_enc->enable_state == SDE_ENC_ENABLED) {
+-		if (!phys_enc->cont_splash_enabled)
++		if (!phys_enc->cont_splash_enabled) {
+ 			SDE_ERROR("already enabled\n");
++		} else {
++			sde_encoder_phys_cmd_tearcheck_config(phys_enc);
++			if (phys_enc->has_intf_te &&
++			    phys_enc->hw_intf &&
++			    phys_enc->hw_intf->ops.connect_external_te)
++				phys_enc->hw_intf->ops.connect_external_te(
++					phys_enc->hw_intf, true);
++			else if (phys_enc->hw_pp &&
++				 phys_enc->hw_pp->ops.connect_external_te)
++				phys_enc->hw_pp->ops.connect_external_te(
++					phys_enc->hw_pp, true);
++			SDE_INFO("cont splash tearcheck reconfigured (%d fps)\n",
++				 drm_mode_vrefresh(&phys_enc->cached_mode));
++		}
+ 		return;
+ 	}
+ 
