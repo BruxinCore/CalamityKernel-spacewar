@@ -1014,8 +1014,6 @@ static const struct ctl_table swap_readahead_sysctl_table[] = {
 
 static void __init swap_readahead_setup(void)
 {
-	unsigned long megs = PAGES_TO_MB(totalram_pages());
-
 	/* Use a smaller cluster for small-memory machines */
 	page_cluster = 0;
 	/*
