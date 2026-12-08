@@ -28,7 +28,7 @@
 
 		ramoops@83a00000 {
 			ecc-size = <0x00>;
-			mem-type = <0x02>;
+			mem-type = <0x00>;
 			pmsg-size = <0x200000>;
 			ftrace-size = <0x00>;
 			console-size = <0x200000>;
@@ -10889,6 +10889,12 @@
 		cluster-device {
 			compatible = "qcom,lpm-cluster-dev";
 			power-domains = <0x24>;
+		};
+
+		qcom,pmic-pon-log {
+			compatible = "qcom,pmic-pon-log";
+			nvmem = <0x5b3>;
+			nvmem-names = "pon_log";
 		};
 
 		qcom,spmi@c440000 {
