@@ -1,0 +1,12 @@
+--- /home/bruxin/KernelSU-Next/kernel/include/arch.h	2026-12-01 16:33:11.952700933 -0300
++++ /home/bruxin/caly-7.3/ksu_342_73/kernel/include/arch.h	2026-12-08 14:11:25.647958044 -0300
+@@ -6,6 +6,9 @@
+ #if defined(__aarch64__)
+ 
+ #define __PT_PARM1_REG regs[0]
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
++#define __PT_SYSCALL_PARM1_REG orig_x0
++#endif
+ #define __PT_PARM2_REG regs[1]
+ #define __PT_PARM3_REG regs[2]
+ #define __PT_SYSCALL_PARM4_REG regs[3]
