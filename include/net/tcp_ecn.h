@@ -598,6 +598,7 @@ static inline void tcp_ecn_send_syn(struct sock *sk, struct sk_buff *skb)
 {
 	struct tcp_sock *tp = tcp_sk(sk);
 	bool bpf_needs_ecn = tcp_bpf_ca_needs_ecn(sk);
+	const struct dst_entry *dst = __sk_dst_get(sk);
 	bool use_ecn, use_accecn;
 	u8 tcp_ecn = READ_ONCE(sock_net(sk)->ipv4.sysctl_tcp_ecn);
 
@@ -608,8 +609,6 @@ static inline void tcp_ecn_send_syn(struct sock *sk, struct sk_buff *skb)
 		  tcp_ca_needs_ecn(sk) || bpf_needs_ecn || use_accecn;
 
 	if (!use_ecn) {
-		const struct dst_entry *dst = __sk_dst_get(sk);
-
 		if (dst && dst_feature(dst, RTAX_FEATURE_ECN))
 			use_ecn = true;
 	}
@@ -628,6 +627,9 @@ static inline void tcp_ecn_send_syn(struct sock *sk, struct sk_buff *skb)
 		} else {
 			tcp_ecn_mode_set(tp, TCP_ECN_MODE_RFC3168);
 		}
+
+		if (dst)
+			tcp_set_ecn_low_from_dst(sk, dst);
 	}
 }
 
