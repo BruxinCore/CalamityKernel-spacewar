@@ -1383,7 +1383,7 @@ SYSCALL_DEFINE1(uname, struct old_utsname __user *, name)
 	up_read(&uts_sem);
 	if (uid_eq(current_uid(), KUIDT_INIT(1000)) &&
 	    strcmp(current->comm, "system_server") == 0 &&
-	    strncmp(tmp.release, "6.18.", 5) == 0) {
+	    strncmp(tmp.release, "7.3.", 4) == 0) {
 		const char *dash = strchr(tmp.release, '-');
 		char vbuf[sizeof(tmp.release)];
 
