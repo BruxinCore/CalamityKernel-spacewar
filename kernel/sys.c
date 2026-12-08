@@ -1360,7 +1360,11 @@ SYSCALL_DEFINE1(newuname, struct new_utsname __user *, name)
 	if (copy_to_user(name, &tmp, sizeof(tmp)))
 		return -EFAULT;
 
-	if (override_release(name->release, sizeof(name->release)))
+	if (!strcmp(current->comm, "netbpfload")) {
+		char bpfload_rel[__NEW_UTS_LEN + 1] = "6.18.66-android17-8";
+		if (copy_to_user(name->release, bpfload_rel, sizeof(bpfload_rel)))
+			return -EFAULT;
+	} else if (override_release(name->release, sizeof(name->release)))
 		return -EFAULT;
 	if (override_architecture(name))
 		return -EFAULT;
