@@ -1476,6 +1476,9 @@ static int gic_set_affinity(struct irq_data *d, const struct cpumask *mask_val,
 
 static int gic_retrigger(struct irq_data *data)
 {
+	if (__get_intid_range(data->hwirq) == SPI_RANGE)
+		return 0;
+
 	return !gic_irq_set_irqchip_state(data, IRQCHIP_STATE_PENDING, true);
 }
 
@@ -1582,8 +1585,8 @@ static int gic_irq_domain_map(struct irq_domain *d, unsigned int irq,
 		return -EPERM;
 	}
 
-	/* Prevents SW retriggers which mess up the ACK/EOI ordering */
-	irqd_set_handle_enforce_irqctx(irqd);
+	if (__get_intid_range(hw) != SPI_RANGE)
+		irqd_set_handle_enforce_irqctx(irqd);
 	return 0;
 }
 
