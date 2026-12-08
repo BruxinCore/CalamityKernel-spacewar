@@ -437,7 +437,8 @@ int sched_credit_cap_us_update_handler(const struct ctl_table *table,
 	if (ret || !write)
 		return ret;
 
-
+	if (sched_credit_cap_us)
+		static_branch_enable(&sched_credit_key);
 	else
 		static_branch_disable(&sched_credit_key);
 
