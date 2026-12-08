@@ -72,7 +72,7 @@ CONFIG_ARM64_PSEUDO_NMI=y
 CONFIG_RANDOMIZE_BASE=y
 # CONFIG_RANDOMIZE_MODULE_REGION_FULL is not set
 CONFIG_UNWIND_PATCH_PAC_INTO_SCS=y
-CONFIG_CMDLINE="console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.stacktrace=off kvm-arm.mode=protected bootconfig arm64.no32bit_el0"
+CONFIG_CMDLINE="console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.stacktrace=off kvm-arm.mode=protected bootconfig ignore_loglevel"
 CONFIG_CMDLINE_EXTEND=y
 # CONFIG_DMI is not set
 CONFIG_HIBERNATION=y
@@ -847,3 +847,9 @@ CONFIG_NTFS3_LZX_XPRESS=y
 CONFIG_NTFS3_FS_POSIX_ACL=y
 CONFIG_WQ_POWER_EFFICIENT_DEFAULT=y
 CONFIG_ANDROID_BINDERFS=y
+CONFIG_EROFS_FS_ZIP_ZSTD=y
+CONFIG_FS_VERITY_BUILTIN_SIGNATURES=y
+CONFIG_ZRAM_TRACK_ENTRY_ACTIME=y
+CONFIG_CRYPTO_DRBG=y
+CONFIG_CRYPTO_SHA3=y
+CONFIG_CRYPTO_JITTERENTROPY=y
