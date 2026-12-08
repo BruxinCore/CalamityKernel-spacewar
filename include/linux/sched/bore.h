@@ -23,7 +23,7 @@ extern uint __read_mostly sched_burst_cache_lifetime;
 extern u8   __read_mostly sched_burst_protect_slice_lv;
 
 extern uint __read_mostly sched_credit_cap_us;
-DECLARE_STATIC_KEY_FALSE(sched_credit_key);
+DECLARE_STATIC_KEY_TRUE(sched_credit_key);
 
 extern void bore_note_sleep(struct task_struct *p, u64 now);
 extern u64  bore_credit_ns(struct task_struct *p);

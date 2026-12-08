@@ -36,7 +36,7 @@ DEFINE_STATIC_KEY_TRUE(sched_burst_inherit_key);
 DEFINE_STATIC_KEY_TRUE(sched_burst_ancestor_key);
 DEFINE_STATIC_KEY_TRUE (sched_burst_protect_slice_cond_key);
 DEFINE_STATIC_KEY_FALSE(sched_burst_protect_slice_prefer_key);
-DEFINE_STATIC_KEY_FALSE(sched_credit_key);
+DEFINE_STATIC_KEY_TRUE(sched_credit_key);
 
 static inline u32 log2p1_u64_u32fp(u64 v, u8 fp) {
 	if (unlikely(!v)) return 0;
@@ -366,8 +366,7 @@ void __init sched_init_bore(void) {
 	reset_task_bore(&init_task);
 	update_inherit_type();
 
-	if (sched_credit_cap_us)
-		static_branch_enable(&sched_credit_key);
+
 }
 
 static void readjust_all_task_weights(void) {
@@ -438,8 +437,7 @@ int sched_credit_cap_us_update_handler(const struct ctl_table *table,
 	if (ret || !write)
 		return ret;
 
-	if (sched_credit_cap_us)
-		static_branch_enable(&sched_credit_key);
+
 	else
 		static_branch_disable(&sched_credit_key);
 
@@ -521,6 +519,8 @@ static struct ctl_table sched_bore_sysctls[] = {
 };
 
 static int __init sched_bore_sysctl_init(void) {
+	if (!sched_credit_cap_us)
+		static_branch_disable(&sched_credit_key);
 	register_sysctl_init("kernel", sched_bore_sysctls);
 	return 0;
 }
