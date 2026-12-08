@@ -79,8 +79,11 @@ u64 select_estimate_accuracy(struct timespec64 *tv)
 	struct timespec64 now;
 	u64 slack = current->timer_slack_ns;
 
-	if (slack == 0)
+	if (slack == 0 || rt_task(current) || task_nice(current) < 0)
 		return 0;
+
+	if (task_nice(current) > 0 && slack < 250000ULL)
+		slack = 250000ULL;
 
 	ktime_get_ts64(&now);
 	now = timespec64_sub(*tv, now);

@@ -195,6 +195,8 @@ queue_ra_store(struct gendisk *disk, const char *page, size_t count)
 	ret = queue_var_store(&ra_kb, page, count);
 	if (ret < 0)
 		return ret;
+	if (ra_kb > 128)
+		ra_kb = 128;
 	/*
 	 * The ->ra_pages change below is protected by ->limits_lock because it
 	 * is usually calculated from the queue limits by
