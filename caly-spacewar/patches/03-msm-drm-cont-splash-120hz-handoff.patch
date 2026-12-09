@@ -1,6 +1,6 @@
 --- a/msm/dsi/dsi_display.c
 +++ b/msm/dsi/dsi_display.c
-@@ -8805,6 +8805,23 @@ int dsi_display_enable(struct dsi_display *display)
+@@ -8805,6 +8805,26 @@ int dsi_display_enable(struct dsi_display *display)
  		}
  
  		display->panel->panel_initialized = true;
@@ -10,6 +10,9 @@
 +			rc = dsi_display_clk_ctrl(display->dsi_clk_handle,
 +						  DSI_ALL_CLKS, DSI_CLK_ON);
 +			if (!rc) {
++				dsi_display_set_link_frequencies(display);
++				if (dsi_display_force_update_dsi_clk(display))
++					atomic_set(&display->clkrate_change_pending, 1);
 +				rc = dsi_panel_switch(display->panel);
 +				if (rc)
 +					DSI_ERR("[%s] cont splash timing switch failed, rc=%d\n",
