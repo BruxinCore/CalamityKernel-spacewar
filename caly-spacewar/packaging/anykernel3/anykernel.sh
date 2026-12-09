@@ -42,6 +42,65 @@ CALYSUSFS
   chmod 0755 /data/adb/post-fs-data.d/00-caly-susfs.sh;
 fi;
 
+if [ -d /data/adb ]; then
+  ui_print " - Installing CALY-Opera Flagship Runtime Tuning (MGLRU + BBR/fq + UFS + uclamp + ZRAM 6GB lz4)...";
+  mkdir -p /data/adb/service.d;
+  cat <<'CALYTUNE' > /data/adb/service.d/99-caly-tune.sh
+#!/system/bin/sh
+OSREL="$(cat /proc/sys/kernel/osrelease 2>/dev/null)"
+case "$OSREL" in 7.3.*-CALY-Opera*) ;; *) exit 0 ;; esac
+(
+  i=0
+  while [ "$(getprop sys.boot_completed)" != "1" ] && [ "$i" -lt 60 ]; do
+    sleep 1
+    i=$((i + 1))
+  done
+  sleep 12
+
+  echo 7 > /sys/kernel/mm/lru_gen/enabled 2>/dev/null || echo y > /sys/kernel/mm/lru_gen/enabled 2>/dev/null
+  echo 1000 > /sys/kernel/mm/lru_gen/min_ttl_ms 2>/dev/null
+
+  echo madvise > /sys/kernel/mm/transparent_hugepage/enabled 2>/dev/null
+
+  /system/bin/sysctl -w net.core.default_qdisc=fq >/dev/null 2>&1
+  /system/bin/sysctl -w net.ipv4.tcp_congestion_control=bbr >/dev/null 2>&1
+  for dev in wlan0 rmnet_data0 rmnet_data1; do
+    [ -d "/sys/class/net/$dev" ] && /system/bin/tc qdisc replace dev "$dev" root fq >/dev/null 2>&1
+  done
+
+  for b in /sys/block/sda /sys/block/sde /sys/block/dm-*; do
+    if [ -d "$b/queue" ]; then
+      echo 128 > "$b/queue/read_ahead_kb" 2>/dev/null
+      echo 0 > "$b/queue/iostats" 2>/dev/null
+    fi
+  done
+
+  echo 20 > /dev/cpuctl/top-app/cpu.uclamp.min 2>/dev/null
+  echo 1 > /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 2>/dev/null
+  echo 60 > /dev/cpuctl/background/cpu.uclamp.max 2>/dev/null
+  echo 60 > /dev/cpuctl/system-background/cpu.uclamp.max 2>/dev/null
+
+  echo 80 > /sys/class/kgsl/kgsl-3d0/idle_timer 2>/dev/null
+
+  if [ -e /dev/block/zram0 ]; then
+    CUR_ALG="$(cat /sys/block/zram0/comp_algorithm 2>/dev/null)"
+    CUR_SZ="$(cat /sys/block/zram0/disksize 2>/dev/null)"
+    if [ "$CUR_SZ" != "6442450944" ] || ! echo "$CUR_ALG" | grep -q '\[lz4\]' || ! grep -q zram0 /proc/swaps; then
+      if grep -q zram0 /proc/swaps; then
+        /system/bin/swapoff /dev/block/zram0 >/dev/null 2>&1 || exit 0
+      fi
+      echo 1 > /sys/block/zram0/reset 2>/dev/null
+      echo lz4 > /sys/block/zram0/comp_algorithm 2>/dev/null
+      echo 6442450944 > /sys/block/zram0/disksize 2>/dev/null
+      /system/bin/mkswap /dev/block/zram0 >/dev/null 2>&1
+      /system/bin/swapon -p 32758 /dev/block/zram0 >/dev/null 2>&1 || /system/bin/swapon /dev/block/zram0 >/dev/null 2>&1
+    fi
+  fi
+) >/dev/null 2>&1 &
+CALYTUNE
+  chmod 0755 /data/adb/service.d/99-caly-tune.sh;
+fi;
+
 rm -f "$AKHOME/Image";
 
 if [ -f "$AKHOME/caly_payload/dtbo.img" ]; then
