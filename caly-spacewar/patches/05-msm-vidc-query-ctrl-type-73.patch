@@ -1,0 +1,12 @@
+--- a/msm/vidc/msm_vidc.c
++++ b/msm/vidc/msm_vidc.c
+@@ -135,6 +135,9 @@ int msm_vidc_query_ctrl(void *instance, struct v4l2_queryctrl *q_ctrl)
+ 			__func__, q_ctrl->id);
+ 		return -EINVAL;
+ 	}
++	q_ctrl->type = ctrl->type;
++	if (ctrl->name)
++		strscpy(q_ctrl->name, ctrl->name, sizeof(q_ctrl->name));
+ 	q_ctrl->minimum = ctrl->minimum;
+ 	q_ctrl->maximum = ctrl->maximum;
+ 	q_ctrl->default_value = ctrl->default_value;
