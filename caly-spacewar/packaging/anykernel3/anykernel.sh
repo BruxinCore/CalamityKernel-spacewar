@@ -32,7 +32,7 @@ if [ -f "$AKHOME/caly_payload/susfs/susfs_guard_lkm.ko" ] && [ -d /data/adb ]; t
   cat <<'CALYSUSFS' > /data/adb/post-fs-data.d/00-caly-susfs.sh
 #!/system/bin/sh
 OSREL="$(cat /proc/sys/kernel/osrelease 2>/dev/null)"
-case "$OSREL" in 7.3.0-CALY-Opera-7.3*) ;; *) exit 0 ;; esac
+case "$OSREL" in 7.3.0-CALY-Opera*) ;; *) exit 0 ;; esac
 [ -x /data/adb/ksud ] || exit 0
 [ -f /data/adb/caly_susfs/susfs_guard_lkm.ko ] || exit 0
 [ -d /sys/module/susfs_guard_lkm ] && exit 0
@@ -75,7 +75,7 @@ update_vrd() {
   mkdir -p "$base/lib/modules";
   cp -af "$AKHOME/caly_payload/modules/"* "$base/lib/modules/";
   ln -sf . "$base/lib/modules/5.4-gki";
-  ln -sf . "$base/lib/modules/7.3.0-CALY-Opera-7.3-Stable";
+  ln -sf . "$base/lib/modules/7.3.0-CALY-Opera-Stable";
   if [ -f "$AKHOME/caly_payload/firmware/tfa98xx.cnt" ]; then
     mkdir -p "$base/lib/firmware";
     cp -af "$AKHOME/caly_payload/firmware/tfa98xx.cnt" "$base/lib/firmware/tfa98xx.cnt";
